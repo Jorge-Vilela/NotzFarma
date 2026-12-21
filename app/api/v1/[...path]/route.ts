@@ -1,0 +1,122 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { category, commandSchema, structurePath, usersPath } from '@/lib/model';
+import { dashboard, ensure, identity, Problem, supa } from '@/lib/server';
+import { run } from '@/lib/commands';
+import { stockPath, ledgerPath, paths } from '@/lib/stock-model';
+import { stockRun } from '@/lib/stock-actions';
+import { ledger, viewStock } from '@/lib/stock-query';
+
+const session = 'nf_session';
+const cookie = {
+  httpOnly: true,
+  sameSite: 'strict' as const,
+  path: '/',
+  secure: process.env.NOTZ_HTTPS === 'true',
+};
+async function route(req: NextRequest) {
+  const requestId = crypto.randomUUID();
+  const json = (data: unknown, status = 200) =>
+    NextResponse.json(data, {
+      status,
+      headers: { 'Cache-Control': 'private, no-store', 'X-Request-ID': requestId },
+    });
+  const url = req.nextUrl.pathname;
+  const path = url.slice('/api/v1/'.length);
+  const token = req.cookies.get(session)?.value;
+  const loja = req.nextUrl.searchParams.get('lojaId');
+  try {
+    if (req.method === 'POST') {
+      const origin = req.headers.get('origin');
+      ensure(!origin || new URL(origin).host === req.headers.get('host'));
+      ensure(
+        req.headers.get('content-type')?.startsWith('application/json'),
+        400,
+        'Envie o conteúdo em JSON.',
+      );
+      const max = path === paths.xml ? 1500000 : 65536;
+      ensure(Number(req.headers.get('content-length') || 0) <= max, 400, 'Requisição grande demais.');
+      if (url === '/api/v1/sair') {
+        if (token) await supa(true).auth.admin.signOut(token, 'local');
+        const out = json({ ok: true });
+        out.cookies.set(session, '', { ...cookie, maxAge: 0 });
+        return out;
+      }
+      const raw = await req.text();
+      ensure(Buffer.byteLength(raw) <= max, 400, 'Requisição grande demais.');
+      let body: unknown;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        throw new Problem(400, 'JSON inválido.');
+      }
+      if (url === '/api/v1/entrar') {
+        const input = z
+          .object({ email: z.email().max(150), senha: z.string().min(1).max(128) })
+          .safeParse(body);
+        ensure(input.success, 400, 'Confira o e-mail e a senha.');
+        const { data, error } = await supa().auth.signInWithPassword({
+          email: input.data.email,
+          password: input.data.senha,
+        });
+        if (error?.status === 429)
+          throw new Problem(429, 'Muitas tentativas. Aguarde um pouco e tente novamente.');
+        if (error && (!error.status || error.status >= 500))
+          throw new Problem(503, 'Serviço de login indisponível.');
+        ensure(data.session, 401, 'E-mail ou senha incorretos.');
+        const view = await dashboard(await identity(data.session.access_token));
+        const out = json(view);
+        out.cookies.set(session, data.session.access_token, { ...cookie, maxAge: data.session.expires_in });
+        return out;
+      }
+      const actor = await identity(token);
+      const key = req.headers.get('Idempotency-Key');
+      ensure(
+        key && z.uuid().safeParse(key).success && loja && z.uuid().safeParse(loja).success,
+        400,
+        'Informe a filial e a chave de repetição.',
+      );
+      if (Object.values(paths).includes(path))
+        return json(await stockRun(actor, loja, key, path, body, requestId));
+      const cmd = commandSchema.safeParse(body);
+      ensure(cmd.success, 400, 'Confira os campos, o código e o formato dos dados.');
+      ensure(
+        url === (category(cmd.data) === 'acesso' ? usersPath : structurePath),
+        404,
+        'Operação não encontrada.',
+      );
+      return json(await run(actor, loja, key, cmd.data, requestId));
+    }
+    if (path === stockPath || path === ledgerPath) {
+      const actor = await identity(token);
+      ensure(loja && z.uuid().safeParse(loja).success, 400, 'Informe a filial.');
+      return json(
+        path === stockPath
+          ? await viewStock(actor, loja)
+          : await ledger(actor, loja, req.nextUrl.searchParams),
+      );
+    }
+    if (url === '/api/v1/sessao' && !token) return json(null);
+    ensure(
+      [usersPath, structurePath, '/api/v1/painel', '/api/v1/sessao'].includes(url),
+      404,
+      'Consulta não encontrada.',
+    );
+    const view = await dashboard(await identity(token), loja);
+    if (url === usersPath) {
+      ensure(view.current.perfil === 'Administrador');
+      return json({ itens: view.members, geradoEm: new Date(), proximoCursor: null });
+    }
+    if (url === structurePath)
+      return json({ empresas: view.companies, filiais: view.branches, depositos: view.depots });
+    return json(view);
+  } catch (e) {
+    if (e instanceof Problem) return json({ mensagem: e.message, requestId }, e.status);
+    const code = (e as { code?: string })?.code;
+    if (code === '23505')
+      return json({ mensagem: 'Código ou vínculo já cadastrado nesta unidade.', requestId }, 409);
+    console.error('Falha no servidor', requestId, code || 'dependência');
+    return json({ mensagem: 'Serviço indisponível. Tente novamente.', requestId }, 503);
+  }
+}
+export { route as GET, route as POST };
