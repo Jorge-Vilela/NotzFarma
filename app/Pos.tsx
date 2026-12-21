@@ -75,6 +75,7 @@ export default function PosArea({
   const [motivo, setMotivo] = useState('');
   const [quantidade, setQuantidade] = useState('1');
   const [desconto, setDesconto] = useState('0.00');
+  const [vendedorCodigo, setVendedorCodigo] = useState('');
   const [meio1, setMeio1] = useState<'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito'>('Dinheiro');
   const [valor1, setValor1] = useState('');
   const [meio2, setMeio2] = useState<'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito'>('Pix');
@@ -180,6 +181,7 @@ export default function PosArea({
       const chosenEan = ean || pos!.precos[0]?.ean || '';
       await send('cesta', {
         turno: defaultShift,
+        ...(vendedorCodigo.trim() ? { vendedorCodigo: vendedorCodigo.trim().toUpperCase() } : {}),
         descontoCentavos: Math.max(0, toCents(desconto || '0')),
         itens: [{ ean: chosenEan, quantidade: Number(quantidade) }],
       });
@@ -404,7 +406,10 @@ export default function PosArea({
                       <tr key={v.id}>
                         <td>
                           <strong>#{v.numero}</strong>
-                          <small>{when(v.criado_em, view)}</small>
+                          <small>
+                            {v.vendedor_codigo ? `Vend. ${v.vendedor_codigo} · ` : ''}
+                            {when(v.criado_em, view)}
+                          </small>
                         </td>
                         <td>
                           {v.itens.map((i) => `${i.quantidade}x ${i.descricao} (${i.embalagem})`).join(', ')}
@@ -890,6 +895,14 @@ export default function PosArea({
                       value={quantidade}
                       onChange={(e) => setQuantidade(e.target.value)}
                       required
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Código do vendedor (opcional, ex.: V001)</span>
+                    <input
+                      placeholder="Padrão: usuário logado"
+                      value={vendedorCodigo}
+                      onChange={(e) => setVendedorCodigo(e.target.value)}
                     />
                   </label>
                   <label className="field">

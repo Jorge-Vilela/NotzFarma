@@ -31,7 +31,16 @@ import { Logo, Environment, api } from './common';
 import { Editor, type Edit } from './Editor';
 import StockArea, { StockShortcut, sections, type Section } from './Stock';
 import PosArea, { posSections, type PosSection } from './Pos';
+import GestaoArea, { gestaoSections, type GestaoSection } from './Gestao';
 import { isManager } from '@/lib/stock-model';
+
+type DesktopMode = 'all' | 'pdv' | 'estoque' | 'gestao' | 'admin';
+function detectDesktopMode(): DesktopMode {
+  if (typeof window === 'undefined') return 'all';
+  const app = new URLSearchParams(window.location.search).get('app');
+  if (app === 'pdv' || app === 'estoque' || app === 'gestao' || app === 'admin') return app;
+  return 'all';
+}
 
 const pages = {
   painel: { title: 'Visão geral', icon: LayoutDashboard },
@@ -154,17 +163,47 @@ export default function Panel({
   clear: (text?: string) => void;
 }) {
   const { current, branches, companies, user, depots, members, log } = view;
+  const [mode] = useState<DesktopMode>(() => detectDesktopMode());
   const [page, setPage] = useState<Page>('painel');
-  const [section, setSection] = useState<Section | null>(null);
-  const [posSection, setPosSection] = useState<PosSection | null>(null);
-  const posList = Object.keys(posSections) as PosSection[];
-  const inventory = (Object.keys(sections) as Section[]).filter((s) =>
-    s === 'compras' || s === 'parceiros'
-      ? isManager(current.perfil)
-      : s === 'receber'
-        ? isManager(current.perfil) || current.perfil === 'Operador'
-        : true,
+  const [section, setSection] = useState<Section | null>(() => (mode === 'estoque' ? 'saldos' : null));
+  const [posSection, setPosSection] = useState<PosSection | null>(() => (mode === 'pdv' ? 'pdv' : null));
+  const [gestaoSection, setGestaoSection] = useState<GestaoSection | null>(() =>
+    mode === 'gestao' ? 'vendas' : null,
   );
+  const posList = (Object.keys(posSections) as PosSection[]).filter((s) =>
+    mode === 'all'
+      ? true
+      : mode === 'pdv'
+        ? true
+        : mode === 'estoque'
+          ? s === 'inventario'
+          : mode === 'gestao'
+            ? s === 'pdv'
+            : false,
+  );
+  const gestaoList = (Object.keys(gestaoSections) as GestaoSection[]).filter((s) =>
+    mode === 'all'
+      ? true
+      : mode === 'estoque'
+        ? s === 'transferencias' || s === 'faltas'
+        : mode === 'gestao'
+          ? s === 'vendas' || s === 'curva' || s === 'faltas'
+          : mode === 'admin'
+            ? s === 'vendedores'
+            : false,
+  );
+  const inventory = (Object.keys(sections) as Section[]).filter((s) => {
+    const permOk =
+      s === 'compras' || s === 'parceiros'
+        ? isManager(current.perfil)
+        : s === 'receber'
+          ? isManager(current.perfil) || current.perfil === 'Operador'
+          : true;
+    if (!permOk) return false;
+    if (mode === 'all' || mode === 'estoque') return true;
+    if (mode === 'gestao') return s === 'produtos' || s === 'parceiros';
+    return false;
+  });
   const [edit, setEdit] = useState<Edit | null>(null);
   const [search, setSearch] = useState('');
   const [sidebar, setSidebar] = useState(false);
@@ -185,7 +224,11 @@ export default function Panel({
   });
   const currentPage = page === 'acesso' && !isAdmin ? 'painel' : page;
   const home = currentPage === 'painel';
-  const allowed = list.filter((p) => p !== 'acesso' || isAdmin);
+  const allowed = list.filter((p) => {
+    if (p === 'acesso' && !isAdmin) return false;
+    if (mode === 'all' || mode === 'admin') return true;
+    return p === 'painel';
+  });
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(''), 4000);
@@ -211,6 +254,7 @@ export default function Panel({
   function go(p: Page) {
     setSection(null);
     setPosSection(null);
+    setGestaoSection(null);
     setPage(p);
     setSearch('');
     setSidebar(false);
@@ -423,47 +467,76 @@ export default function Panel({
                 )}
                 <button
                   onClick={() => go(p)}
-                  aria-current={!section && !posSection && currentPage === p ? 'page' : undefined}
+                  aria-current={!section && !posSection && !gestaoSection && currentPage === p ? 'page' : undefined}
                 >
                   <Icon />
                   {pages[p].title}
                 </button>
                 {p === 'painel' && (
                   <>
-                    <h3>Operação</h3>
-                    {inventory.map((s) => {
-                      const LinkIcon = sections[s].icon;
-                      return (
-                        <button
-                          key={s}
-                          aria-current={section === s ? 'page' : undefined}
-                          onClick={() => {
-                            go('painel');
-                            setSection(s);
-                          }}
-                        >
-                          <LinkIcon />
-                          {sections[s].name}
-                        </button>
-                      );
-                    })}
-                    <h3>Balcão e PDV</h3>
-                    {posList.map((ps) => {
-                      const PosIcon = posSections[ps].icon;
-                      return (
-                        <button
-                          key={ps}
-                          aria-current={posSection === ps ? 'page' : undefined}
-                          onClick={() => {
-                            go('painel');
-                            setPosSection(ps);
-                          }}
-                        >
-                          <PosIcon />
-                          {posSections[ps].name}
-                        </button>
-                      );
-                    })}
+                    {inventory.length > 0 && (
+                      <>
+                        <h3>Operação</h3>
+                        {inventory.map((s) => {
+                          const LinkIcon = sections[s].icon;
+                          return (
+                            <button
+                              key={s}
+                              aria-current={section === s ? 'page' : undefined}
+                              onClick={() => {
+                                go('painel');
+                                setSection(s);
+                              }}
+                            >
+                              <LinkIcon />
+                              {sections[s].name}
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
+                    {posList.length > 0 && (
+                      <>
+                        <h3>Balcão e PDV</h3>
+                        {posList.map((ps) => {
+                          const PosIcon = posSections[ps].icon;
+                          return (
+                            <button
+                              key={ps}
+                              aria-current={posSection === ps ? 'page' : undefined}
+                              onClick={() => {
+                                go('painel');
+                                setPosSection(ps);
+                              }}
+                            >
+                              <PosIcon />
+                              {posSections[ps].name}
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
+                    {gestaoList.length > 0 && (
+                      <>
+                        <h3>Gestão e Relatórios</h3>
+                        {gestaoList.map((is) => {
+                          const InfIcon = gestaoSections[is].icon;
+                          return (
+                            <button
+                              key={is}
+                              aria-current={gestaoSection === is ? 'page' : undefined}
+                              onClick={() => {
+                                go('painel');
+                                setGestaoSection(is);
+                              }}
+                            >
+                              <InfIcon />
+                              {gestaoSections[is].name}
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
                   </>
                 )}
               </div>
@@ -534,7 +607,18 @@ export default function Panel({
               </button>
             </p>
           )}
-          {posSection ? (
+          {gestaoSection ? (
+            <GestaoArea
+              key={gestaoSection + current.perfil}
+              view={view}
+              section={gestaoSection}
+              expire={clear}
+              done={(msg) => {
+                setNotice(msg);
+                update();
+              }}
+            />
+          ) : posSection ? (
             <PosArea
               key={posSection + current.perfil}
               view={view}
