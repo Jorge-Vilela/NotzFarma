@@ -1,0 +1,18 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "notzfarma",
+  "api": { "port": 54321, "schemas": ["public"], "auto_expose_new_tables": false },
+  "db": { "major_version": 17, "port": 54322, "seed": { "enabled": false } },
+  "auth": {
+    "site_url": "http://127.0.0.1:3000",
+    "enable_signup": false,
+    "jwt_expiry": 3600,
+    "minimum_password_length": 10,
+    "email": { "enabled": true }
+  },
+  "studio": { "enabled": false },
+  "storage": { "enabled": false },
+  "analytics": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "realtime": { "enabled": false }
+}

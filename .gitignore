@@ -1,0 +1,12 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+.local/
+*.log
+test-results/
+playwright-report/
+supabase/.temp/
+supabase/.branches/
