@@ -76,6 +76,8 @@ export const posCommand = z.discriminatedUnion('acao', [
     turno: id,
     cliente: id.nullable().optional(),
     vendedorCodigo: code.optional(),
+    tipoOperacao: z.enum(['Venda', 'Pré-venda']).optional(),
+    convenioId: id.nullable().optional(),
     prazoMinimoDias: z.int().min(0).max(3650).optional(),
     descontoCentavos: nonNegCents.optional(),
     itens: z
@@ -280,6 +282,10 @@ export type Sale = {
   criado_em: string;
   autor: string;
   vendedor_codigo?: string | null;
+  tipo_operacao?: string;
+  convenio_id?: string | null;
+  repasse_centavos?: number;
+  troco_centavos?: number;
 };
 
 export type Reservation = {

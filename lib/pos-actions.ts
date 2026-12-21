@@ -21,7 +21,8 @@ async function getSale(q: Store, id: string): Promise<SaleRow> {
   return q.one<SaleRow>(
     `select id,turno_id,numero::text,cliente_id,estado,itens,desconto_centavos,subtotal_centavos,
       total_centavos,prazo_minimo_dias,revisao_necessaria,revisao_estado,revisao_motivo,
-      pagamentos,fiscal,versao,criado_em::text,'' as autor
+      pagamentos,fiscal,versao,criado_em::text,'' as autor,
+      tipo_operacao,convenio_id,repasse_centavos,troco_centavos
      from farmacia.vendas where org_id=$1 and loja_id=$2 and id=$3`,
     [...q.args, id],
   );
@@ -213,15 +214,22 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
       row.categoria === 'Medicamento' && row.ficha !== null && row.ficha.receita !== 'Dispensada';
     if (exigeRevisao) needsReview = true;
 
-    const priceRows = await q.rows<{ valor_centavos: number }>(
-      `select valor_centavos from farmacia.precos
+    const priceRows = await q.rows<{
+      valor_centavos: number;
+      promocao_centavos: number | null;
+      promocao_fim: string | null;
+    }>(
+      `select valor_centavos,promocao_centavos,promocao_fim::text from farmacia.precos
        where org_id=$1 and loja_id=$2 and embalagem_id=$3 and ativo
          and inicio <= now() and (fim is null or fim > now())
        order by inicio desc limit 1`,
       [...q.args, row.embalagem_id],
     );
     ensure(priceRows[0], 422, 'Produto sem preço vigente nesta filial · ' + row.descricao);
-    const precoCentavos = priceRows[0].valor_centavos;
+    const promoAtiva =
+      priceRows[0].promocao_centavos !== null &&
+      (!priceRows[0].promocao_fim || Date.parse(priceRows[0].promocao_fim) > Date.now());
+    const precoCentavos = promoAtiva ? priceRows[0].promocao_centavos! : priceRows[0].valor_centavos;
     const totalItem = precoCentavos * reqItem.quantidade;
     subtotal += totalItem;
     itens.push({
@@ -269,11 +277,27 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
     }
   }
 
+  let repasseCentavos = 0;
+  let convenioId: string | null = c.convenioId ?? null;
+  if (convenioId) {
+    const conv = await q.one<{ desconto_pct: number; repasse_pct: number; ativo: boolean }>(
+      'select desconto_pct::float8,repasse_pct::float8,ativo from farmacia.convenios where org_id=$1 and id=$2',
+      [q.org, convenioId],
+    );
+    ensure(conv.ativo, 422, 'Convênio/PBM inativo.');
+    if (desconto === 0 && conv.desconto_pct > 0) {
+      desconto = Math.round((subtotal * conv.desconto_pct) / 100);
+    }
+    repasseCentavos = Math.round(((subtotal - desconto) * conv.repasse_pct) / 100);
+  } else {
+    convenioId = null;
+  }
+
   ensure(desconto <= subtotal, 422, 'Desconto maior que o subtotal da venda.');
-  if (!isManager(q.s.current.perfil) && subtotal > 0) {
+  if (!isManager(q.s.current.perfil) && !convenioId && subtotal > 0) {
     ensure(desconto * 20 <= subtotal, 403, 'Operador pode aplicar no máximo 5% de desconto.');
   }
-  const total = subtotal - desconto;
+  const total = Math.max(0, subtotal - desconto - repasseCentavos);
 
   if (c.id) {
     await q.db.query(
@@ -324,14 +348,17 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
   }
 
   const id = await q.insert(
-    `insert into farmacia.vendas(org_id,loja_id,turno_id,cliente_id,vendedor_id,vendedor_codigo,itens,desconto_centavos,subtotal_centavos,total_centavos,prazo_minimo_dias,revisao_necessaria,revisao_estado,criado_por)
-     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+    `insert into farmacia.vendas(org_id,loja_id,turno_id,cliente_id,vendedor_id,vendedor_codigo,tipo_operacao,convenio_id,repasse_centavos,itens,desconto_centavos,subtotal_centavos,total_centavos,prazo_minimo_dias,revisao_necessaria,revisao_estado,criado_por)
+     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
     [
       ...q.args,
       c.turno,
       c.cliente ?? null,
       vendedorId,
       vendedorCodigo,
+      c.tipoOperacao ?? 'Venda',
+      convenioId,
+      repasseCentavos,
       JSON.stringify(itens),
       desconto,
       subtotal,
@@ -344,8 +371,11 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
   );
   return {
     id,
-    resumo: 'Cesta criada' + (vendedorCodigo ? ' · Vendedor ' + vendedorCodigo : ''),
+    resumo:
+      (c.tipoOperacao === 'Pré-venda' ? 'Pré-venda criada' : 'Cesta criada') +
+      (vendedorCodigo ? ' · Vendedor ' + vendedorCodigo : ''),
     descontoCentavos: desconto,
+    repasseCentavos,
     totalCentavos: total,
     revisaoEstado,
     vendedorCodigo,
@@ -608,6 +638,7 @@ async function finalizeSaleAtomic(
   sale: SaleRow,
   pagamentos: SalePayment[],
   fiscal: SaleFiscal,
+  trocoCentavos = 0,
 ) {
   const active = await q.rows<{
     id: string;
@@ -651,19 +682,51 @@ async function finalizeSaleAtomic(
     [...q.args, sale.id],
   );
 
+  let trocoRestante = trocoCentavos;
   for (const p of pagamentos) {
+    let valorCaixa = p.valorCentavos;
+    if (p.meio === 'Dinheiro' && trocoRestante > 0) {
+      const abater = Math.min(valorCaixa, trocoRestante);
+      valorCaixa -= abater;
+      trocoRestante -= abater;
+    }
+    if (valorCaixa > 0) {
+      await q.db.query(
+        `insert into farmacia.movimentos_caixa(org_id,loja_id,turno_id,tipo,meio,valor_centavos,motivo,referencia,criado_por)
+         values($1,$2,$3,'Venda',$4,$5,$6,$7,$8)`,
+        [...q.args, sale.turno_id, p.meio, valorCaixa, 'Venda #' + sale.numero, sale.id, q.uid],
+      );
+    }
+  }
+
+  // Se houver repasse de Convênio/PBM, gerar automaticamente o título a receber!
+  if ((sale.repasse_centavos ?? 0) > 0 && sale.convenio_id) {
+    const conv = await q.one<{ nome: string; prazo_dias: number }>(
+      'select nome,prazo_dias from farmacia.convenios where org_id=$1 and id=$2',
+      [q.org, sale.convenio_id],
+    );
+    const due = new Date();
+    due.setUTCDate(due.getUTCDate() + conv.prazo_dias);
     await q.db.query(
-      `insert into farmacia.movimentos_caixa(org_id,loja_id,turno_id,tipo,meio,valor_centavos,motivo,referencia,criado_por)
-       values($1,$2,$3,'Venda',$4,$5,$6,$7,$8)`,
-      [...q.args, sale.turno_id, p.meio, p.valorCentavos, 'Venda #' + sale.numero, sale.id, q.uid],
+      `insert into farmacia.titulos(org_id,loja_id,tipo,parceiro_nome,descricao,origem,vencimento,valor_centavos,criado_por)
+       values($1,$2,'Receber',$3,$4,$5,$6,$7,$8)`,
+      [
+        ...q.args,
+        conv.nome,
+        'Repasse Convênio/PBM · Venda #' + sale.numero,
+        'VENDA-' + sale.numero,
+        due.toISOString().slice(0, 10),
+        sale.repasse_centavos,
+        q.uid,
+      ],
     );
   }
 
   await q.db.query(
     `update farmacia.vendas
-     set estado='Concluída',pagamentos=$1,fiscal=$2,versao=versao+1,atualizado_em=now()
-     where id=$3`,
-    [JSON.stringify(pagamentos), JSON.stringify(fiscal), sale.id],
+     set estado='Concluída',pagamentos=$1,fiscal=$2,troco_centavos=$3,versao=versao+1,atualizado_em=now()
+     where id=$4`,
+    [JSON.stringify(pagamentos), JSON.stringify(fiscal), trocoCentavos, sale.id],
   );
 }
 
@@ -686,7 +749,13 @@ async function paySale(q: Store, c: PosInstruction<'pagar'>) {
   );
 
   const sum = c.pagamentos.reduce((acc, p) => acc + p.valorCentavos, 0);
-  ensure(sum === sale.total_centavos, 422, 'Soma dos pagamentos difere do total da venda.');
+  const cashSum = c.pagamentos.filter((p) => p.meio === 'Dinheiro').reduce((acc, p) => acc + p.valorCentavos, 0);
+  const trocoCentavos = sum - sale.total_centavos;
+  ensure(
+    trocoCentavos === 0 || (trocoCentavos > 0 && trocoCentavos < cashSum),
+    422,
+    'Soma dos pagamentos difere do total da venda (troco só é permitido em Dinheiro).',
+  );
 
   const pagamentos: SalePayment[] = c.pagamentos.map((p) => ({
     meio: p.meio,
@@ -747,12 +816,13 @@ async function paySale(q: Store, c: PosInstruction<'pagar'>) {
     protocolo,
     atualizadoEm: new Date().toISOString(),
   };
-  await finalizeSaleAtomic(q, sale, pagamentos, fiscal);
+  await finalizeSaleAtomic(q, sale, pagamentos, fiscal, trocoCentavos);
   return {
     id: sale.id,
     resumo: 'Venda concluída · #' + sale.numero,
     estado: 'Concluída',
     fiscal,
+    trocoCentavos,
   };
 }
 

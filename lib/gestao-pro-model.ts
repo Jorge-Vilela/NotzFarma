@@ -1,0 +1,228 @@
+import { z } from 'zod';
+import type { Role } from './model';
+import { isManager, validGTIN } from './stock-model';
+
+export const gestaoProPaths = {
+  convenio: 'gestao/convenios',
+  titulo: 'gestao/financeiro',
+  baixarTitulo: 'gestao/financeiro',
+  sngpc: 'gestao/sngpc',
+  perda: 'gestao/perdas',
+  encomenda: 'gestao/encomendas',
+  etapaEncomenda: 'gestao/encomendas',
+  promocao: 'gestao/promocoes',
+  comissaoVendedor: 'gestao/comissoes',
+} as const;
+
+export const gestaoProViewPath = 'gestao/pro';
+
+export type GestaoProAction = keyof typeof gestaoProPaths;
+
+export function mayGestaoPro(r: Role, action: GestaoProAction) {
+  if (action === 'comissaoVendedor') return r === 'Administrador';
+  if (action === 'sngpc') return r === 'Farmacêutico' || isManager(r);
+  if (action === 'encomenda' || action === 'etapaEncomenda') return isManager(r) || r === 'Operador';
+  return isManager(r);
+}
+
+const id = z.uuid();
+const txt = z.string().trim().min(1).max(120);
+const memo = z.string().trim().min(3).max(400);
+const code = txt.toUpperCase().regex(/^[A-Z0-9_.-]{1,24}$/);
+const cents = z.int().min(1).max(100000000);
+const pct = z.number().min(0).max(100);
+
+export const gestaoProCommand = z.discriminatedUnion('acao', [
+  z.strictObject({
+    acao: z.literal('convenio'),
+    codigo: code,
+    nome: txt,
+    tipo: z.enum(['Convênio', 'PBM', 'Farmácia Popular', 'Crediário']),
+    descontoPct: pct,
+    repassePct: pct,
+    prazoDias: z.int().min(0).max(365),
+  }),
+  z.strictObject({
+    acao: z.literal('titulo'),
+    tipo: z.enum(['Pagar', 'Receber']),
+    parceiroNome: txt,
+    descricao: txt,
+    vencimento: z.iso.date(),
+    valorCentavos: cents,
+  }),
+  z.strictObject({
+    acao: z.literal('baixarTitulo'),
+    titulo: id,
+    valorCentavos: cents,
+    meio: z.enum(['Dinheiro', 'Pix', 'Boleto', 'Transferência', 'Cartão']),
+    motivo: memo,
+  }),
+  z.strictObject({
+    acao: z.literal('sngpc'),
+    lote: id,
+    tipo: z.enum(['Entrada', 'Saída Venda', 'Perda', 'Transferência']),
+    quantidade: z.int().min(1).max(100000),
+    numeroReceita: z.string().trim().max(60).optional(),
+    prescritorCrm: z.string().trim().max(40).optional(),
+    compradorDocumento: z.string().trim().max(30).optional(),
+    observacao: memo,
+  }),
+  z.strictObject({
+    acao: z.literal('perda'),
+    endereco: txt,
+    lote: id,
+    quantidade: z.int().min(1).max(1000000),
+    categoria: z.enum(['Vencimento', 'Avaria', 'Quebra', 'Extravio']),
+    motivo: memo,
+  }),
+  z.strictObject({
+    acao: z.literal('encomenda'),
+    clienteNome: txt,
+    telefone: txt,
+    produto: id,
+    quantidade: z.int().min(1).max(10000),
+    observacao: memo,
+  }),
+  z.strictObject({
+    acao: z.literal('etapaEncomenda'),
+    encomenda: id,
+    estado: z.enum(['Pedida', 'Disponível', 'Entregue', 'Expirada']),
+  }),
+  z.strictObject({
+    acao: z.literal('promocao'),
+    ean: z.string().refine(validGTIN, 'GTIN inválido.'),
+    promocaoCentavos: cents.nullable(),
+    promocaoFim: z.iso.datetime().nullable().optional(),
+    custoMedioCentavos: z.int().min(0).max(100000000).optional(),
+    pmcCentavos: cents.nullable().optional(),
+    controlado: z.boolean().optional(),
+  }),
+  z.strictObject({
+    acao: z.literal('comissaoVendedor'),
+    usuarioId: id,
+    comissaoPct: pct,
+  }),
+]);
+
+export type GestaoProCommand = z.infer<typeof gestaoProCommand>;
+
+export type Convenio = {
+  id: string;
+  codigo: string;
+  nome: string;
+  tipo: string;
+  desconto_pct: number;
+  repasse_pct: number;
+  prazo_dias: number;
+  ativo: boolean;
+};
+
+export type Titulo = {
+  id: string;
+  numero: string;
+  tipo: 'Pagar' | 'Receber';
+  parceiro_nome: string;
+  descricao: string;
+  origem: string;
+  vencimento: string;
+  valor_centavos: number;
+  pago_centavos: number;
+  estado: string;
+  criado_em: string;
+};
+
+export type SngpcRow = {
+  id: string;
+  lote: string;
+  sku: string;
+  descricao: string;
+  tipo: string;
+  quantidade: number;
+  numero_receita: string | null;
+  prescritor_crm: string | null;
+  comprador_documento: string | null;
+  observacao: string;
+  criado_em: string;
+  autor: string;
+};
+
+export type ExpiryRow = {
+  lote_id: string;
+  lote: string;
+  sku: string;
+  descricao: string;
+  etiqueta: string;
+  validade: string | null;
+  dias_restantes: number | null;
+  faixa: 'Vencido' | 'Até 30 dias' | '31 a 60 dias' | '61 a 90 dias' | 'Acima de 90 dias';
+  fisico: number;
+};
+
+export type LossRow = {
+  id: string;
+  etiqueta: string;
+  lote: string;
+  sku: string;
+  descricao: string;
+  quantidade: number;
+  categoria: string;
+  motivo: string;
+  criado_em: string;
+  autor: string;
+};
+
+export type EncomendaRow = {
+  id: string;
+  numero: string;
+  cliente_nome: string;
+  telefone: string;
+  sku: string;
+  descricao: string;
+  quantidade: number;
+  estado: string;
+  observacao: string;
+  criado_em: string;
+};
+
+export type NetworkStockRow = {
+  loja_id: string;
+  loja_nome: string;
+  sku: string;
+  descricao: string;
+  disponivel: number;
+};
+
+export type CommissionRow = {
+  usuario_id: string;
+  vendedor_codigo: string;
+  vendedor_nome: string;
+  comissao_pct: number;
+  vendas_centavos: number;
+  comissao_centavos: number;
+  cupons: number;
+};
+
+export type GestaoProView = {
+  convenios: Convenio[];
+  titulos: Titulo[];
+  resumoFinanceiro: {
+    pagarAberto: number;
+    receberAberto: number;
+    liquidado: number;
+  };
+  sngpc: SngpcRow[];
+  validades: ExpiryRow[];
+  perdas: LossRow[];
+  encomendas: EncomendaRow[];
+  estoqueRede: NetworkStockRow[];
+  comissoes: CommissionRow[];
+  dre: {
+    faturamentoBruto: number;
+    descontos: number;
+    devolucoes: number;
+    faturamentoLiquido: number;
+    cmvEstimado: number;
+    margemBruta: number;
+    margemPct: number;
+  };
+};

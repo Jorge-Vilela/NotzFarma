@@ -208,7 +208,8 @@ export async function ledger(actor: Identity, loja: string, params: URLSearchPar
     const out: Ledger = { itens: [], inicial: 0, final: 0, entradas: 0, saidas: 0 };
     for (const m of all) {
       if (to && m.dia > to) continue;
-      const isOutOnly = m.origem !== null && (m.destino === 'Venda' || m.destino === 'Ajuste');
+      const isOutOnly =
+        m.origem !== null && (m.destino === 'Venda' || m.destino === 'Ajuste' || m.destino === 'Perda');
       const variacao = location
         ? m.destino === location
           ? m.quantidade
