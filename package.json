@@ -11,15 +11,18 @@
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
     "db:start": "node scripts/local.mjs",
-    "db:stop": "supabase stop"
+    "db:stop": "supabase stop",
+    "desktop:build": "node scripts/build-desktop.mjs"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "electron": "^45.8.2",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "prettier": "3.10.3",

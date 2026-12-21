@@ -2,6 +2,7 @@ import { type APIRequestContext, expect, test, type Page } from '@playwright/tes
 import { randomUUID } from 'node:crypto';
 import { paths, stockPath, ledgerPath, type Stock, type Ledger } from '../lib/stock-model';
 import { posPaths, posViewPath, type PosView, type ShiftClosing } from '../lib/pos-model';
+import { gestaoPaths, reportsPath, type ReportsView } from '../lib/gestao-model';
 import { structurePath, usersPath } from '../lib/model';
 
 type Inputs = {
@@ -559,6 +560,38 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
     // Verificar extrato refletindo saídas de venda e devolução/ajuste
     const led = await getLedger('&lote=LOTE-M');
     expect(led.final).toBe(5);
+  });
+
+  // 4.5. Gestao: código de vendedor, vendas por vendedor, curvas ABCDEFZ, faltas e transferências
+  await test.step('Gestao · código de vendedor, curvas ABCDEFZ, faltas e transferências', async () => {
+    const sendInf = async (acao: keyof typeof gestaoPaths, payload: Record<string, unknown>, expected = 200) => {
+      const res = await admin.post('/api/v1/' + gestaoPaths[acao] + '?lojaId=' + a, {
+        data: { acao, ...payload },
+        headers: { 'Idempotency-Key': randomUUID() },
+      });
+      const body = await res.json();
+      expect(res.status(), 'gestao:' + acao + ' ' + JSON.stringify(body)).toBe(expected);
+      return body as Record<string, unknown>;
+    };
+    await sendInf('parametroEstoque', { produto: prodHig, minimo: 10, maximo: 30 });
+    const trf = await sendInf('transferir', {
+      origemEndereco: endSalao.etiqueta,
+      destinoLojaId: a,
+      destinoEndereco: endRec.etiqueta,
+      lote: (await getStock()).lotes.find((l) => l.numero === 'LOTE-M')!.id,
+      quantidade: 1,
+      motivo: 'Transferência de teste Gestao',
+    });
+    await sendInf('receberTransferencia', { transferencia: trf.id, quantidade: 1 });
+
+    const repRes = await admin.get('/api/v1/' + reportsPath + '?lojaId=' + a);
+    expect(repRes.status()).toBe(200);
+    const rep: ReportsView = await repRes.json();
+    expect(rep.resumoVendas.cupons).toBeGreaterThanOrEqual(3);
+    expect(rep.vendasPorVendedor.length).toBeGreaterThanOrEqual(1);
+    expect(rep.curvaABCDEFZ.some((c) => c.curva === 'A')).toBe(true);
+    expect(rep.faltas.some((f) => f.sku === 'E2HIG1' && f.situacao === 'Zerado')).toBe(true);
+    expect(rep.transferencias.some((t) => t.id === trf.id && t.estado === 'Recebida')).toBe(true);
   });
 
   for (const ctx of [op, ph]) await ctx.dispose();

@@ -55,6 +55,16 @@ Testes em `tests/pos-scenario.ts` (executados via `tests/base.spec.ts`). Comprov
 
 Pendências para etapas seguintes. Integração real com TEF/Pix e emissão fiscal (NFC-e/SEFAZ) permanecem simuladas até a E5.
 
+## Pacote Desktop estilo Gestao (4 executáveis `.exe`) · 21/12/2026
+
+- [x] Código de vendedor por usuário e por venda, relatório de vendas gerais e vendas por código de vendedor
+- [x] Transferências entre depósitos/filiais com estado `Em trânsito` → `Parcial` / `Recebida`
+- [x] Faltas de estoque (zerados, abaixo do mínimo, em trânsito, demandas perdidas e sugestão de compra)
+- [x] Curvas ABCDEFZ (classificação por faturamento acumulado A–F e sem giro Z)
+- [x] 4 executáveis Windows (`.exe`) via Electron em `executaveis/` (`NotzFarma-PDV.exe`, `NotzFarma-Estoque.exe`, `NotzFarma-Gestao.exe`, `NotzFarma-Admin.exe`), geráveis via `npm.cmd run desktop:build`
+
+Implementação na migração `supabase/migrations/20261221210000_gestao_vendedores_transferencias_curva.sql`, backend em `lib/gestao-model.ts`, `lib/gestao-query.ts` e `lib/gestao-actions.ts`, telas em `app/Gestao.tsx` (com modos dedicados `?app=pdv|estoque|gestao|admin` em `app/Panel.tsx`) e empacotador Electron em `desktop/main.cjs` e `scripts/build-desktop.mjs`.
+
 ## Verificações
 
 A bateria passou nos **9 testes** de API e navegador (`npm.cmd test`), cobrindo E0, E1 e E2. A análise estática (`npm.cmd run lint`), a verificação TypeScript (`npm.cmd run typecheck`) e a compilação de produção do Next.js (`npm.cmd run build`) também passaram.
