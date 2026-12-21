@@ -12,6 +12,8 @@ export const gestaoProPaths = {
   etapaEncomenda: 'gestao/encomendas',
   promocao: 'gestao/promocoes',
   comissaoVendedor: 'gestao/comissoes',
+  configIntegracoes: 'gestao/integracoes',
+  importarCatalogo: 'gestao/importar-catalogo',
 } as const;
 
 export const gestaoProViewPath = 'gestao/pro';
@@ -101,6 +103,25 @@ export const gestaoProCommand = z.discriminatedUnion('acao', [
     acao: z.literal('comissaoVendedor'),
     usuarioId: id,
     comissaoPct: pct,
+  }),
+  z.strictObject({
+    acao: z.literal('configIntegracoes'),
+    fiscalProvedor: z.enum(['Simulador', 'Focus NFe', 'ACBr', 'TecnoSpeed']),
+    fiscalAmbiente: z.enum(['Homologação', 'Produção']),
+    fiscalUf: z.string().trim().length(2),
+    fiscalSerie: z.int().min(1).max(999),
+    fiscalCscId: z.string().trim().max(40).nullable().optional(),
+    pixChave: z.string().trim().max(120).nullable().optional(),
+    pixRecebedor: z.string().trim().max(60).nullable().optional(),
+    tefProvedor: z.enum(['Simulador', 'SiTef', 'Stone', 'Mercado Pago']),
+    pbmProvedor: z.enum(['Simulador', 'Farmácia Popular', 'Funcional', 'e-Pharma']),
+    sngpcCrfRt: z.string().trim().max(40).nullable().optional(),
+    impressoraLarguraMm: z.union([z.literal(58), z.literal(80)]),
+    servidorRedeUrl: z.string().trim().min(7).max(160),
+  }),
+  z.strictObject({
+    acao: z.literal('importarCatalogo'),
+    csv: z.string().min(10).max(524288),
   }),
 ]);
 
@@ -202,6 +223,22 @@ export type CommissionRow = {
   cupons: number;
 };
 
+export type IntegracoesConfig = {
+  fiscal_provedor: 'Simulador' | 'Focus NFe' | 'ACBr' | 'TecnoSpeed';
+  fiscal_ambiente: 'Homologação' | 'Produção';
+  fiscal_uf: string;
+  fiscal_serie: number;
+  fiscal_ultimo_numero: number;
+  fiscal_csc_id: string | null;
+  pix_chave: string | null;
+  pix_recebedor: string | null;
+  tef_provedor: 'Simulador' | 'SiTef' | 'Stone' | 'Mercado Pago';
+  pbm_provedor: 'Simulador' | 'Farmácia Popular' | 'Funcional' | 'e-Pharma';
+  sngpc_crf_rt: string | null;
+  impressora_largura_mm: 58 | 80;
+  servidor_rede_url: string;
+};
+
 export type GestaoProView = {
   convenios: Convenio[];
   titulos: Titulo[];
@@ -216,6 +253,7 @@ export type GestaoProView = {
   encomendas: EncomendaRow[];
   estoqueRede: NetworkStockRow[];
   comissoes: CommissionRow[];
+  integracoes: IntegracoesConfig;
   dre: {
     faturamentoBruto: number;
     descontos: number;

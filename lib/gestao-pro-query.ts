@@ -6,6 +6,7 @@ import type {
   EncomendaRow,
   ExpiryRow,
   GestaoProView,
+  IntegracoesConfig,
   LossRow,
   NetworkStockRow,
   SngpcRow,
@@ -190,6 +191,28 @@ export async function viewGestaoPro(actor: Identity, loja: string): Promise<Gest
       };
     });
 
+    const intRows = await q.rows<IntegracoesConfig>(
+      `select fiscal_provedor,fiscal_ambiente,fiscal_uf,fiscal_serie,fiscal_ultimo_numero,
+        fiscal_csc_id,pix_chave,pix_recebedor,tef_provedor,pbm_provedor,sngpc_crf_rt,
+        impressora_largura_mm,servidor_rede_url
+       from farmacia.integracoes where org_id=$1 and loja_id=$2`,
+    );
+    const integracoes: IntegracoesConfig = intRows[0] ?? {
+      fiscal_provedor: 'Simulador',
+      fiscal_ambiente: 'Homologação',
+      fiscal_uf: 'RN',
+      fiscal_serie: 1,
+      fiscal_ultimo_numero: 0,
+      fiscal_csc_id: null,
+      pix_chave: null,
+      pix_recebedor: s.current.empresa,
+      tef_provedor: 'Simulador',
+      pbm_provedor: 'Simulador',
+      sngpc_crf_rt: null,
+      impressora_largura_mm: 80,
+      servidor_rede_url: 'http://127.0.0.1:3000',
+    };
+
     return {
       convenios,
       titulos,
@@ -200,6 +223,7 @@ export async function viewGestaoPro(actor: Identity, loja: string): Promise<Gest
       encomendas,
       estoqueRede,
       comissoes,
+      integracoes,
       dre: {
         faturamentoBruto,
         descontos,

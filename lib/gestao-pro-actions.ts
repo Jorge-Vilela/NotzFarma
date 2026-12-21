@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ensure, scope, transaction, type Identity } from './server';
 import { Store } from './stock-query';
+import { importCatalogCsv } from './integrations';
 import {
   gestaoProCommand,
   gestaoProPaths,
@@ -168,6 +169,40 @@ async function applyGestaoPro(q: Store, c: GestaoProCommand) {
       );
       ensure(upd.rowCount, 404, 'Usuário não encontrado.');
       return { id: c.usuarioId, resumo: 'Comissão definida · ' + c.comissaoPct + '%' };
+    }
+    case 'configIntegracoes': {
+      const row = await q.one<{ id: string }>(
+        `insert into farmacia.integracoes(org_id,loja_id,fiscal_provedor,fiscal_ambiente,fiscal_uf,fiscal_serie,fiscal_csc_id,pix_chave,pix_recebedor,tef_provedor,pbm_provedor,sngpc_crf_rt,impressora_largura_mm,servidor_rede_url,atualizado_por)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+         on conflict(loja_id) do update
+         set fiscal_provedor=excluded.fiscal_provedor,fiscal_ambiente=excluded.fiscal_ambiente,
+             fiscal_uf=excluded.fiscal_uf,fiscal_serie=excluded.fiscal_serie,fiscal_csc_id=excluded.fiscal_csc_id,
+             pix_chave=excluded.pix_chave,pix_recebedor=excluded.pix_recebedor,tef_provedor=excluded.tef_provedor,
+             pbm_provedor=excluded.pbm_provedor,sngpc_crf_rt=excluded.sngpc_crf_rt,
+             impressora_largura_mm=excluded.impressora_largura_mm,servidor_rede_url=excluded.servidor_rede_url,
+             atualizado_por=excluded.atualizado_por,atualizado_em=now()
+         returning id`,
+        [
+          ...q.args,
+          c.fiscalProvedor,
+          c.fiscalAmbiente,
+          c.fiscalUf.toUpperCase(),
+          c.fiscalSerie,
+          c.fiscalCscId ?? null,
+          c.pixChave ?? null,
+          c.pixRecebedor ?? null,
+          c.tefProvedor,
+          c.pbmProvedor,
+          c.sngpcCrfRt ?? null,
+          c.impressoraLarguraMm,
+          c.servidorRedeUrl,
+          q.uid,
+        ],
+      );
+      return { id: row.id, resumo: 'Integrações da filial atualizadas (' + c.fiscalProvedor + ' / ' + c.fiscalAmbiente + ')' };
+    }
+    case 'importarCatalogo': {
+      return importCatalogCsv(q, c.csv);
     }
   }
 }
