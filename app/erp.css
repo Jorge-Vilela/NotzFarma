@@ -1,0 +1,222 @@
+/* Visual ERP desktop denso e utilitário (menos decoração, mais produtividade) */
+
+.side {
+  width: 224px;
+  padding: 12px 10px;
+}
+
+.side h3 {
+  margin: 10px 8px 4px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.side nav button {
+  padding: 6px 10px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+
+.top {
+  min-height: 50px;
+  padding: 6px 16px;
+}
+
+.content {
+  padding: 14px 16px 46px;
+}
+
+.page-heading {
+  margin-bottom: 12px;
+}
+
+.page-heading h1 {
+  font-size: 20px;
+}
+
+.page-heading p {
+  font-size: 12px;
+}
+
+.card {
+  border-radius: 6px;
+  box-shadow: none;
+  border: 1px solid #d5dce4;
+}
+
+.card-heading {
+  padding: 10px 14px;
+}
+
+.card-heading h2 {
+  font-size: 14px;
+}
+
+.metrics {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.kpi {
+  padding: 10px 12px;
+}
+
+.kpi strong {
+  font-size: 18px;
+}
+
+.table-scroll table th {
+  padding: 7px 10px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background: #f1f4f8;
+}
+
+.table-scroll table td {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.btn {
+  padding: 6px 11px;
+  font-size: 12.5px;
+  border-radius: 5px;
+}
+
+.tabs {
+  padding: 6px 10px 0;
+  gap: 4px;
+}
+
+.tabs button {
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+.filters {
+  padding: 8px 12px;
+}
+
+.field input,
+.field select {
+  padding: 6px 9px;
+  font-size: 13px;
+  border-radius: 5px;
+}
+
+/* Terminal PDV inline estilo Gestao */
+.pdv-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.95fr);
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 960px) {
+  .pdv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pdv-bar {
+  display: grid;
+  grid-template-columns: 2fr 90px auto;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #d5dce4;
+  align-items: end;
+}
+
+.pdv-summary {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pdv-total-box {
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 6px;
+  padding: 10px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.pdv-total-box small {
+  color: #94a3b8;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.pdv-total-box strong {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdv-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pdv-troco {
+  background: #ecfdf5;
+  border: 1px solid #86efac;
+  color: #14532d;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* Barra fixa de atalhos de teclado no rodapé */
+.hotkey-bar {
+  position: fixed;
+  left: 224px;
+  right: 0;
+  bottom: 0;
+  height: 30px;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px;
+  z-index: 25;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.hotkey-bar kbd {
+  background: #334155;
+  color: #f8fafc;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-family: monospace;
+  font-size: 11px;
+  margin-right: 4px;
+}
+
+@media (max-width: 960px) {
+  .hotkey-bar {
+    left: 0;
+  }
+}
+
+@media print {
+  .side,
+  .top,
+  .hotkey-bar,
+  .btn,
+  .tabs,
+  .pdv-grid {
+    display: none !important;
+  }
+}

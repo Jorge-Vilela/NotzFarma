@@ -3,6 +3,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/manrope';
 import './globals.css';
 import './stock.css';
+import './erp.css';
 import { BRAND } from '@/lib/model';
 
 export const metadata: Metadata = {

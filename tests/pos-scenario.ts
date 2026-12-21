@@ -687,7 +687,7 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
   await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
   await page.getByRole('button', { name: 'Balcão e PDV', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Balcão e PDV' })).toBeVisible();
-  await expect(page.getByText('Vitamina E2').first()).toBeVisible();
+  await expect(page.locator('td', { hasText: 'Vitamina E2' }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Caixa e turnos', exact: true }).click();
   await expect(page.getByText('CX-PROVA')).toBeVisible();
   await page.getByRole('button', { name: 'Inventário e devoluções', exact: true }).click();

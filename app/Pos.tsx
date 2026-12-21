@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Check,
   CircleAlert,
@@ -6,6 +6,7 @@ import {
   Plus,
   Printer,
   ShoppingBag,
+  Trash2,
   Wallet,
   X,
 } from 'lucide-react';
@@ -28,6 +29,14 @@ export const posSections = {
   inventario: { name: 'Inventário e devoluções', icon: ClipboardList },
 };
 export type PosSection = keyof typeof posSections;
+
+type CartLine = {
+  ean: string;
+  descricao: string;
+  embalagem: string;
+  precoCentavos: number;
+  quantidade: number;
+};
 
 function money(cents: number) {
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -59,6 +68,7 @@ export default function PosArea({
   expire: (message?: string) => void;
 }) {
   const role = view.current.perfil;
+  const lojaId = view.current.id;
   const [pos, setPos] = useState<PosView | null>(null);
   const [stock, setStock] = useState<Stock | null>(null);
   const [convenios, setConvenios] = useState<GestaoProView['convenios']>([]);
@@ -67,10 +77,22 @@ export default function PosArea({
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<string | null>(null);
   const [activeSale, setActiveSale] = useState<Sale | null>(null);
-  const [tipoOperacao, setTipoOperacao] = useState<'Venda' | 'Pré-venda'>('Venda');
-  const [convenioId, setConvenioId] = useState('');
 
-  // Form states
+  // Frente de Caixa inline (multi-item + código de barras + troco ao vivo)
+  const scanRef = useRef<HTMLInputElement>(null);
+  const [scanInput, setScanInput] = useState('');
+  const [scanQty, setScanQty] = useState('1');
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [vendedorCodigo, setVendedorCodigo] = useState('');
+  const [convenioId, setConvenioId] = useState('');
+  const [desconto, setDesconto] = useState('0.00');
+  const [meio1, setMeio1] = useState<'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito'>('Dinheiro');
+  const [valor1, setValor1] = useState('');
+  const [meio2, setMeio2] = useState<'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito'>('Pix');
+  const [valor2, setValor2] = useState('');
+  const [simFiscal, setSimFiscal] = useState<'aprovar' | 'rejeitar' | 'incerto'>('aprovar');
+
+  // Outros formulários (preço, caixa, inventário, devolução, demanda)
   const [ean, setEan] = useState('');
   const [valor, setValor] = useState('');
   const [terminal, setTerminal] = useState('CX01');
@@ -79,28 +101,22 @@ export default function PosArea({
   const [tipoCaixa, setTipoCaixa] = useState<'Sangria' | 'Suprimento'>('Sangria');
   const [motivo, setMotivo] = useState('');
   const [quantidade, setQuantidade] = useState('1');
-  const [desconto, setDesconto] = useState('0.00');
-  const [vendedorCodigo, setVendedorCodigo] = useState('');
-  const [meio1, setMeio1] = useState<'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito'>('Dinheiro');
-  const [valor1, setValor1] = useState('');
-  const [meio2, setMeio2] = useState<'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito'>('Pix');
-  const [valor2, setValor2] = useState('');
-  const [simFiscal, setSimFiscal] = useState<'aprovar' | 'rejeitar' | 'incerto'>('aprovar');
   const [produtoId, setProdutoId] = useState('');
   const [loteId, setLoteId] = useState('');
   const [enderecoTag, setEnderecoTag] = useState('');
   const [contado, setContado] = useState('0');
   const [vendaId, setVendaId] = useState('');
 
-  const lojaId = view.current.id;
   const load = useCallback(async () => {
     try {
-      const [p, s] = await Promise.all([
+      const [p, s, pr] = await Promise.all([
         api<PosView>(posViewPath + '?lojaId=' + lojaId),
         api<Stock>(stockPath + '?lojaId=' + lojaId),
+        api<GestaoProView>(gestaoProViewPath + '?lojaId=' + lojaId),
       ]);
       setPos(p);
       setStock(s);
+      setConvenios(pr.convenios || []);
       setError('');
     } catch (e) {
       if (e instanceof RequestError && e.status === 401) return expire(e.message);
@@ -132,29 +148,183 @@ export default function PosArea({
     };
   }, [lojaId, expire]);
 
-  // Atalhos de teclado estilo Gestao PDV (F2 Nova Venda, F8 Pré-venda, F6 Sangria, F10 Fechar Turno)
+  const sendRaw = useCallback(
+    async (acao: PosAction, payload: Record<string, unknown>) => {
+      return api<{ id: string; resumo?: string; totalCentavos?: number; trocoCentavos?: number }>(
+        posPaths[acao] + '?lojaId=' + lojaId,
+        { acao, ...payload },
+        crypto.randomUUID(),
+      );
+    },
+    [lojaId],
+  );
+
+  async function send(acao: PosAction, payload: Record<string, unknown>, msg?: string) {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await sendRaw(acao, payload);
+      setModal(null);
+      setActiveSale(null);
+      setMotivo('');
+      await load();
+      done(msg || res.resumo || 'Operação concluída.');
+    } catch (e) {
+      if (e instanceof RequestError && e.status === 401) return expire(e.message);
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const openShifts = pos ? pos.turnos.filter((t) => t.estado === 'Aberto') : [];
+  const defaultShift = turnoId || openShifts[0]?.id || '';
+
+  // Cálculos ao vivo do cupom inline
+  const subtotalCart = cart.reduce((acc, i) => acc + i.precoCentavos * i.quantidade, 0);
+  const activeConv = convenios.find((c) => c.id === convenioId) || null;
+  const manualDesc = Math.max(0, toCents(desconto || '0'));
+  const descCalc =
+    manualDesc > 0
+      ? manualDesc
+      : activeConv
+        ? Math.round((subtotalCart * activeConv.desconto_pct) / 100)
+        : 0;
+  const repasseCalc = activeConv
+    ? Math.round(((subtotalCart - descCalc) * activeConv.repasse_pct) / 100)
+    : 0;
+  const totalCliente = Math.max(0, subtotalCart - descCalc - repasseCalc);
+  const v1Cents = valor1.trim() ? Math.max(0, toCents(valor1)) : totalCliente;
+  const v2Cents = valor2.trim() ? Math.max(0, toCents(valor2)) : 0;
+  const trocoLive = meio1 === 'Dinheiro' && v1Cents + v2Cents > totalCliente ? v1Cents + v2Cents - totalCliente : 0;
+
+  const addToCart = useCallback(
+    (e?: FormEvent) => {
+      e?.preventDefault();
+      if (!pos) return;
+      const term = scanInput.trim().toLowerCase();
+      if (!term) return;
+      const found =
+        pos.precos.find((p) => p.ean.toLowerCase() === term || p.sku.toLowerCase() === term) ||
+        pos.precos.find((p) => p.descricao.toLowerCase().includes(term));
+      if (!found) {
+        setError('Produto sem preço vigente ou não encontrado: ' + scanInput);
+        return;
+      }
+      const q = Math.max(1, Number(scanQty) || 1);
+      setError('');
+      setCart((prev) => {
+        const idx = prev.findIndex((x) => x.ean === found.ean);
+        if (idx >= 0) {
+          const copy = [...prev];
+          copy[idx] = { ...copy[idx], quantidade: copy[idx].quantidade + q };
+          return copy;
+        }
+        return [
+          ...prev,
+          {
+            ean: found.ean,
+            descricao: found.descricao,
+            embalagem: found.embalagem,
+            precoCentavos: found.valor_centavos,
+            quantidade: q,
+          },
+        ];
+      });
+      setScanInput('');
+      setScanQty('1');
+      scanRef.current?.focus();
+    },
+    [pos, scanInput, scanQty],
+  );
+
+  const finalizeDirect = useCallback(
+    async (tipoOperacao: 'Venda' | 'Pré-venda') => {
+      if (!defaultShift) return setError('Abra um turno de caixa antes de vender.');
+      if (!cart.length) return setError('Adicione pelo menos um item ao cupom.');
+      setBusy(true);
+      setError('');
+      try {
+        const created = await sendRaw('cesta', {
+          turno: defaultShift,
+          tipoOperacao,
+          ...(convenioId ? { convenioId } : {}),
+          ...(vendedorCodigo.trim() ? { vendedorCodigo: vendedorCodigo.trim().toUpperCase() } : {}),
+          descontoCentavos: descCalc,
+          itens: cart.map((c) => ({ ean: c.ean, quantidade: c.quantidade })),
+        });
+        if (tipoOperacao === 'Pré-venda') {
+          setCart([]);
+          setValor1('');
+          setValor2('');
+          await load();
+          done('Pré-venda salva com sucesso.');
+          return;
+        }
+        // Venda direta em 1 clique: reserva FEFO + pagamento atômico!
+        await sendRaw('reservar', { venda: created.id, versao: 1 });
+        const totalFinal = created.totalCentavos ?? totalCliente;
+        const p1 = valor1.trim() ? toCents(valor1) : totalFinal;
+        const p2 = valor2.trim() ? toCents(valor2) : 0;
+        const pagamentos: { meio: typeof meio1; valorCentavos: number }[] = [{ meio: meio1, valorCentavos: p1 }];
+        if (p2 > 0) pagamentos.push({ meio: meio2, valorCentavos: p2 });
+        const paid = await sendRaw('pagar', {
+          venda: created.id,
+          versao: 2,
+          pagamentos,
+          simuladoFiscal: simFiscal,
+        });
+        setCart([]);
+        setValor1('');
+        setValor2('');
+        setDesconto('0.00');
+        setConvenioId('');
+        await load();
+        const trocoMsg =
+          paid.trocoCentavos && paid.trocoCentavos > 0 ? ` · Troco: ${money(paid.trocoCentavos)}` : '';
+        done((paid.resumo || 'Venda concluída!') + trocoMsg);
+        scanRef.current?.focus();
+      } catch (e) {
+        if (e instanceof RequestError && e.status === 401) return expire(e.message);
+        setError((e as Error).message);
+        await load();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [
+      defaultShift,
+      cart,
+      sendRaw,
+      convenioId,
+      vendedorCodigo,
+      descCalc,
+      load,
+      done,
+      totalCliente,
+      valor1,
+      valor2,
+      meio1,
+      meio2,
+      simFiscal,
+      expire,
+    ],
+  );
+
+  // Atalhos de teclado estilo Gestao (F2 foca EAN, F4 Finalizar, F6 Sangria, F8 Pré-venda, F10 Fechar Turno)
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (!pos || modal) return;
       const open = pos.turnos.find((t) => t.estado === 'Aberto');
-      if (e.key === 'F2' && section === 'pdv' && open && pos.precos.length) {
+      if (e.key === 'F2' && section === 'pdv') {
         e.preventDefault();
-        setTipoOperacao('Venda');
-        setConvenioId('');
-        setTurnoId(open.id);
-        setEan(pos.precos[0].ean);
-        setQuantidade('1');
-        setDesconto('0.00');
-        setModal('cesta');
-      } else if (e.key === 'F8' && section === 'pdv' && open && pos.precos.length) {
+        scanRef.current?.focus();
+      } else if (e.key === 'F4' && section === 'pdv' && cart.length > 0 && !busy) {
         e.preventDefault();
-        setTipoOperacao('Pré-venda');
-        setConvenioId('');
-        setTurnoId(open.id);
-        setEan(pos.precos[0].ean);
-        setQuantidade('1');
-        setDesconto('0.00');
-        setModal('cesta');
+        void finalizeDirect('Venda');
+      } else if (e.key === 'F8' && section === 'pdv' && cart.length > 0 && !busy) {
+        e.preventDefault();
+        void finalizeDirect('Pré-venda');
       } else if (e.key === 'F6' && open) {
         e.preventDefault();
         setTurnoId(open.id);
@@ -171,29 +341,7 @@ export default function PosArea({
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pos, modal, section]);
-
-  async function send(acao: PosAction, payload: Record<string, unknown>, msg?: string) {
-    setBusy(true);
-    setError('');
-    try {
-      const res = await api<{ resumo?: string }>(
-        posPaths[acao] + '?lojaId=' + view.current.id,
-        { acao, ...payload },
-        crypto.randomUUID(),
-      );
-      setModal(null);
-      setActiveSale(null);
-      setMotivo('');
-      await load();
-      done(msg || res.resumo || 'Operação concluída.');
-    } catch (e) {
-      if (e instanceof RequestError && e.status === 401) return expire(e.message);
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [pos, modal, section, cart.length, busy, finalizeDirect]);
 
   if (!pos || !stock) {
     return (
@@ -202,9 +350,6 @@ export default function PosArea({
       </section>
     );
   }
-
-  const openShifts = pos.turnos.filter((t) => t.estado === 'Aberto');
-  const defaultShift = turnoId || openShifts[0]?.id || '';
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -224,16 +369,6 @@ export default function PosArea({
         turno: defaultShift,
         contadoEspecieCentavos: toCents(valor),
         ...(motivo.trim().length >= 3 ? { motivo } : {}),
-      });
-    } else if (modal === 'cesta') {
-      const chosenEan = ean || pos!.precos[0]?.ean || '';
-      await send('cesta', {
-        turno: defaultShift,
-        tipoOperacao,
-        ...(convenioId ? { convenioId } : {}),
-        ...(vendedorCodigo.trim() ? { vendedorCodigo: vendedorCodigo.trim().toUpperCase() } : {}),
-        descontoCentavos: Math.max(0, toCents(desconto || '0')),
-        itens: [{ ean: chosenEan, quantidade: Number(quantidade) }],
       });
     } else if (modal === 'pagar' && activeSale) {
       const pagamentos: { meio: typeof meio1; valorCentavos: number }[] = [
@@ -285,11 +420,25 @@ export default function PosArea({
           <h1>{posSections[section].name}</h1>
           <p>
             {view.current.empresa} · Filial {view.current.nome}
+            {openShifts[0] ? ` · Turno aberto: ${openShifts[0].terminal}` : ' · Nenhum turno aberto'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {section === 'pdv' && (
             <>
+              {!openShifts.length && mayPos(role, 'abrirTurno') && (
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    setTerminal('CX01');
+                    setAbertura('100.00');
+                    setModal('abrirTurno');
+                  }}
+                >
+                  <Plus />
+                  Abrir turno
+                </button>
+              )}
               {mayPos(role, 'preco') && (
                 <button
                   className="btn ghost"
@@ -299,7 +448,6 @@ export default function PosArea({
                     setModal('preco');
                   }}
                 >
-                  <Plus />
                   Definir preço
                 </button>
               )}
@@ -313,43 +461,8 @@ export default function PosArea({
                     setModal('demanda');
                   }}
                 >
-                  Demanda perdida
+                  Registrar falta (balcão)
                 </button>
-              )}
-              {mayPos(role, 'cesta') && (
-                <>
-                  <button
-                    className="btn ghost"
-                    disabled={!openShifts.length || !pos.precos.length}
-                    onClick={() => {
-                      setTipoOperacao('Pré-venda');
-                      setConvenioId('');
-                      setTurnoId(openShifts[0]?.id || '');
-                      setEan(pos.precos[0]?.ean || '');
-                      setQuantidade('1');
-                      setDesconto('0.00');
-                      setModal('cesta');
-                    }}
-                  >
-                    Pré-venda (F8)
-                  </button>
-                  <button
-                    className="btn primary"
-                    disabled={!openShifts.length || !pos.precos.length}
-                    onClick={() => {
-                      setTipoOperacao('Venda');
-                      setConvenioId('');
-                      setTurnoId(openShifts[0]?.id || '');
-                      setEan(pos.precos[0]?.ean || '');
-                      setQuantidade('1');
-                      setDesconto('0.00');
-                      setModal('cesta');
-                    }}
-                  >
-                    <Plus />
-                    Nova venda (F2)
-                  </button>
-                </>
               )}
             </>
           )}
@@ -367,7 +480,7 @@ export default function PosArea({
                       setModal('movimentoCaixa');
                     }}
                   >
-                    Sangria / Suprimento
+                    Sangria / Suprimento (F6)
                   </button>
                   <button
                     className="btn ghost"
@@ -378,7 +491,7 @@ export default function PosArea({
                       setModal('fecharTurno');
                     }}
                   >
-                    Fechar turno
+                    Fechar turno (F10)
                   </button>
                 </>
               )}
@@ -445,10 +558,203 @@ export default function PosArea({
         </p>
       )}
 
+      {/* FRENTE DE CAIXA DIRETO NA TELA (estilo Gestao, sem abrir modal para cada item) */}
+      {section === 'pdv' && mayPos(role, 'cesta') && (
+        <div className="pdv-grid">
+          <section className="card">
+            <form className="pdv-bar" onSubmit={addToCart}>
+              <label className="field">
+                <span>Código de barras (EAN), SKU ou nome do produto [F2]</span>
+                <input
+                  ref={scanRef}
+                  list="pdv-precos-list"
+                  placeholder="Bipe o código de barras ou digite o produto e aperte Enter"
+                  value={scanInput}
+                  onChange={(e) => setScanInput(e.target.value)}
+                />
+                <datalist id="pdv-precos-list">
+                  {pos.precos.map((p) => (
+                    <option key={p.ean} value={p.ean}>
+                      {p.descricao} ({p.embalagem}) — {money(p.valor_centavos)}
+                    </option>
+                  ))}
+                </datalist>
+              </label>
+              <label className="field">
+                <span>Qtd</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={scanQty}
+                  onChange={(e) => setScanQty(e.target.value)}
+                />
+              </label>
+              <button type="submit" className="btn primary" disabled={!pos.precos.length}>
+                <Plus size={15} />
+                Adicionar
+              </button>
+            </form>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>EAN / Produto</th>
+                    <th>Emb.</th>
+                    <th>Qtd</th>
+                    <th>Unit.</th>
+                    <th>Subtotal</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cart.map((item) => (
+                    <tr key={item.ean}>
+                      <td>
+                        <strong>{item.descricao}</strong>
+                        <small>{item.ean}</small>
+                      </td>
+                      <td>{item.embalagem}</td>
+                      <td>{item.quantidade}</td>
+                      <td>{money(item.precoCentavos)}</td>
+                      <td>
+                        <strong>{money(item.precoCentavos * item.quantidade)}</strong>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="Remover item"
+                          onClick={() => setCart((prev) => prev.filter((x) => x.ean !== item.ean))}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!cart.length && (
+                <div className="empty">
+                  Cupom vazio. Bipe ou digite um produto acima e aperte Enter para incluir itens.
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="card pdv-summary">
+            <div className="pdv-total-box">
+              <div>
+                <small>Total a pagar</small>
+                {repasseCalc > 0 && (
+                  <div style={{ fontSize: 11, color: '#86efac' }}>
+                    Repasse PBM: {money(repasseCalc)}
+                  </div>
+                )}
+              </div>
+              <strong>{money(totalCliente)}</strong>
+            </div>
+
+            <div className="pdv-row">
+              <label className="field">
+                <span>Cód. Vendedor</span>
+                <input
+                  placeholder="Ex.: V001"
+                  value={vendedorCodigo}
+                  onChange={(e) => setVendedorCodigo(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>Desconto (R$)</span>
+                <input value={desconto} onChange={(e) => setDesconto(e.target.value)} />
+              </label>
+            </div>
+
+            {convenios.length > 0 && (
+              <label className="field">
+                <span>Convênio / PBM / Farmácia Popular</span>
+                <select value={convenioId} onChange={(e) => setConvenioId(e.target.value)}>
+                  <option value="">Venda particular (sem convênio)</option>
+                  {convenios.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nome} ({c.tipo} · Desc {c.desconto_pct}% / Rep {c.repasse_pct}%)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <div className="pdv-row">
+              <label className="field">
+                <span>Pagamento 1</span>
+                <select value={meio1} onChange={(e) => setMeio1(e.target.value as typeof meio1)}>
+                  <option value="Dinheiro">Dinheiro</option>
+                  <option value="Pix">Pix</option>
+                  <option value="Cartão crédito">Cartão crédito</option>
+                  <option value="Cartão débito">Cartão débito</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Valor recebido (R$)</span>
+                <input
+                  placeholder={(totalCliente / 100).toFixed(2)}
+                  value={valor1}
+                  onChange={(e) => setValor1(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <div className="pdv-row">
+              <label className="field">
+                <span>Pagamento 2 (opc.)</span>
+                <select value={meio2} onChange={(e) => setMeio2(e.target.value as typeof meio2)}>
+                  <option value="Pix">Pix</option>
+                  <option value="Dinheiro">Dinheiro</option>
+                  <option value="Cartão crédito">Cartão crédito</option>
+                  <option value="Cartão débito">Cartão débito</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>Valor 2 (R$)</span>
+                <input placeholder="0.00" value={valor2} onChange={(e) => setValor2(e.target.value)} />
+              </label>
+            </div>
+
+            {trocoLive > 0 && (
+              <div className="pdv-troco">
+                <span>Troco ao cliente:</span>
+                <span>{money(trocoLive)}</span>
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="btn ghost"
+                style={{ flex: 1 }}
+                disabled={busy || !cart.length || !openShifts.length}
+                onClick={() => finalizeDirect('Pré-venda')}
+              >
+                Pré-venda [F8]
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                style={{ flex: 1.5 }}
+                disabled={busy || !cart.length || !openShifts.length}
+                onClick={() => finalizeDirect('Venda')}
+              >
+                <Check size={15} />
+                Vender e Receber [F4]
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       {section === 'pdv' && (
         <section className="card directory">
           <div className="tabs">
-            {['Vendas e balcão', 'Preços vigentes', 'Demandas perdidas e senhas'].map((label, idx) => (
+            {['Histórico / Pré-vendas', 'Preços vigentes', 'Faltas no balcão e senhas'].map((label, idx) => (
               <button key={label} className={tab === idx ? 'on' : ''} onClick={() => setTab(idx)}>
                 {label}
               </button>
@@ -460,7 +766,7 @@ export default function PosArea({
               <table>
                 <thead>
                   <tr>
-                    <th>Venda</th>
+                    <th>Cupom</th>
                     <th>Itens</th>
                     <th>Total</th>
                     <th>Revisão</th>
@@ -474,7 +780,9 @@ export default function PosArea({
                     return (
                       <tr key={v.id}>
                         <td>
-                          <strong>#{v.numero}</strong>
+                          <strong>
+                            #{v.numero} {v.tipo_operacao === 'Pré-venda' ? '(Pré-venda)' : ''}
+                          </strong>
                           <small>
                             {v.vendedor_codigo ? `Vend. ${v.vendedor_codigo} · ` : ''}
                             {when(v.criado_em, view)}
@@ -484,7 +792,7 @@ export default function PosArea({
                           {v.itens.map((i) => `${i.quantidade}x ${i.descricao} (${i.embalagem})`).join(', ')}
                           {resv.length > 0 && (
                             <small>
-                              Reserva: {resv.map((r) => `${r.lote} (${r.quantidade} un)`).join(', ')}
+                              Lotes: {resv.map((r) => `${r.lote} (${r.quantidade} un)`).join(', ')}
                             </small>
                           )}
                         </td>
@@ -569,7 +877,7 @@ export default function PosArea({
                                   setModal('pagar');
                                 }}
                               >
-                                Pagar
+                                Receber
                               </button>
                             )}
                             {v.estado === 'Concluída' && (
@@ -578,7 +886,7 @@ export default function PosArea({
                                 title="Imprimir comprovante"
                                 onClick={() => window.print()}
                               >
-                                <Printer size={15} />
+                                <Printer size={14} />
                                 Cupom
                               </button>
                             )}
@@ -645,7 +953,7 @@ export default function PosArea({
 
           {tab === 2 && (
             <div className="table-scroll">
-              <div className="p-4 flex gap-2">
+              <div className="p-3 flex gap-2">
                 {mayPos(role, 'atendimento') && (
                   <button
                     className="btn ghost"
@@ -682,7 +990,7 @@ export default function PosArea({
                 </tbody>
               </table>
               {!pos.demandasPerdidas.length && (
-                <div className="empty">Nenhuma demanda perdida registrada.</div>
+                <div className="empty">Nenhuma falta de balcão registrada.</div>
               )}
             </div>
           )}
@@ -815,21 +1123,19 @@ export default function PosArea({
                       </td>
                       <td>
                         {i.estado === 'Pendente' && mayPos(role, 'aprovarInventario') && (
-                          <div className="flex gap-2">
-                            <button
-                              className="btn primary"
-                              disabled={busy}
-                              onClick={() =>
-                                send('aprovarInventario', {
-                                  inventario: i.id,
-                                  aprovar: true,
-                                  motivo: 'Ajuste conferido pela gestão',
-                                })
-                              }
-                            >
-                              Aprovar ajuste
-                            </button>
-                          </div>
+                          <button
+                            className="btn primary"
+                            disabled={busy}
+                            onClick={() =>
+                              send('aprovarInventario', {
+                                inventario: i.id,
+                                aprovar: true,
+                                motivo: 'Ajuste conferido pela gestão',
+                              })
+                            }
+                          >
+                            Aprovar ajuste
+                          </button>
                         )}
                       </td>
                     </tr>
@@ -874,6 +1180,25 @@ export default function PosArea({
         </section>
       )}
 
+      {/* Barra fixa de atalhos no rodapé */}
+      <div className="hotkey-bar">
+        <span>
+          <kbd>F2</kbd>Bipar EAN / Produto
+        </span>
+        <span>
+          <kbd>F4</kbd>Vender e Receber
+        </span>
+        <span>
+          <kbd>F8</kbd>Salvar Pré-venda
+        </span>
+        <span>
+          <kbd>F6</kbd>Sangria / Suprimento
+        </span>
+        <span>
+          <kbd>F10</kbd>Fechar Turno
+        </span>
+      </div>
+
       {modal && (
         <div className="backdrop">
           <form className="dialog" role="dialog" aria-modal="true" onSubmit={onSubmit}>
@@ -883,9 +1208,8 @@ export default function PosArea({
                 {modal === 'abrirTurno' && 'Abrir turno de caixa'}
                 {modal === 'movimentoCaixa' && 'Sangria ou suprimento'}
                 {modal === 'fecharTurno' && 'Fechar turno de caixa'}
-                {modal === 'cesta' && 'Nova venda (cesta)'}
                 {modal === 'pagar' && `Pagamento · Venda #${activeSale?.numero}`}
-                {modal === 'demanda' && 'Registrar demanda perdida'}
+                {modal === 'demanda' && 'Registrar falta no balcão'}
                 {modal === 'inventario' && 'Contagem de inventário'}
                 {modal === 'devolver' && 'Registrar devolução segregada'}
               </h2>
@@ -958,65 +1282,6 @@ export default function PosArea({
                   </label>
                 </>
               )}
-              {modal === 'cesta' && (
-                <>
-                  <label className="field">
-                    <span>Produto / Preço vigente</span>
-                    <select value={ean} onChange={(e) => setEan(e.target.value)}>
-                      {pos.precos.map((p) => (
-                        <option key={p.ean} value={p.ean}>
-                          {p.descricao} ({p.embalagem}) — {money(p.valor_centavos)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>Quantidade</span>
-                    <input
-                      type="number"
-                      min={1}
-                      value={quantidade}
-                      onChange={(e) => setQuantidade(e.target.value)}
-                      required
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Tipo de operação</span>
-                    <select
-                      value={tipoOperacao}
-                      onChange={(e) => setTipoOperacao(e.target.value as 'Venda' | 'Pré-venda')}
-                    >
-                      <option value="Venda">Venda direta (PDV)</option>
-                      <option value="Pré-venda">Pré-venda / Orçamento de balcão</option>
-                    </select>
-                  </label>
-                  {convenios.length > 0 && (
-                    <label className="field">
-                      <span>Convênio / PBM / Farmácia Popular (opcional)</span>
-                      <select value={convenioId} onChange={(e) => setConvenioId(e.target.value)}>
-                        <option value="">Sem convênio</option>
-                        {convenios.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.nome} ({c.tipo} · Desc {c.desconto_pct}% / Repasse {c.repasse_pct}%)
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  <label className="field">
-                    <span>Código do vendedor (opcional, ex.: V001)</span>
-                    <input
-                      placeholder="Padrão: usuário logado"
-                      value={vendedorCodigo}
-                      onChange={(e) => setVendedorCodigo(e.target.value)}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Desconto (R$)</span>
-                    <input value={desconto} onChange={(e) => setDesconto(e.target.value)} />
-                  </label>
-                </>
-              )}
               {modal === 'pagar' && activeSale && (
                 <>
                   <p>
@@ -1024,10 +1289,7 @@ export default function PosArea({
                   </p>
                   <label className="field">
                     <span>Meio 1</span>
-                    <select
-                      value={meio1}
-                      onChange={(e) => setMeio1(e.target.value as typeof meio1)}
-                    >
+                    <select value={meio1} onChange={(e) => setMeio1(e.target.value as typeof meio1)}>
                       <option value="Dinheiro">Dinheiro</option>
                       <option value="Pix">Pix</option>
                       <option value="Cartão crédito">Cartão crédito</option>
@@ -1040,10 +1302,7 @@ export default function PosArea({
                   </label>
                   <label className="field">
                     <span>Meio 2 (opcional)</span>
-                    <select
-                      value={meio2}
-                      onChange={(e) => setMeio2(e.target.value as typeof meio2)}
-                    >
+                    <select value={meio2} onChange={(e) => setMeio2(e.target.value as typeof meio2)}>
                       <option value="Pix">Pix</option>
                       <option value="Dinheiro">Dinheiro</option>
                       <option value="Cartão crédito">Cartão crédito</option>
