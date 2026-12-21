@@ -560,7 +560,23 @@ export default function PosArea({
 
       {/* FRENTE DE CAIXA DIRETO NA TELA (estilo Gestao, sem abrir modal para cada item) */}
       {section === 'pdv' && mayPos(role, 'cesta') && (
-        <div className="pdv-grid">
+        <>
+          <div className="inf-pdv-banner">
+            <div>
+              <strong>NOTZFARMA · FRENTE DE CAIXA</strong>
+              <span style={{ marginLeft: 10, opacity: 0.85 }}>
+                {openShifts[0] ? `Terminal ${openShifts[0].terminal} · Operador ${openShifts[0].operador}` : 'Sem turno aberto'}
+              </span>
+            </div>
+            <span
+              className={
+                'inf-pdv-status ' + (!openShifts[0] ? 'closed' : cart.length ? 'busy' : '')
+              }
+            >
+              {!openShifts[0] ? 'CAIXA FECHADO' : cart.length ? 'EM ATENDIMENTO' : 'CAIXA LIVRE'}
+            </span>
+          </div>
+          <div className="pdv-grid">
           <section className="card">
             <form className="pdv-bar" onSubmit={addToCart}>
               <label className="field">
@@ -598,6 +614,7 @@ export default function PosArea({
               <table>
                 <thead>
                   <tr>
+                    <th>#</th>
                     <th>EAN / Produto</th>
                     <th>Emb.</th>
                     <th>Qtd</th>
@@ -607,8 +624,11 @@ export default function PosArea({
                   </tr>
                 </thead>
                 <tbody>
-                  {cart.map((item) => (
+                  {cart.map((item, idx) => (
                     <tr key={item.ean}>
+                      <td>
+                        <strong>{String(idx + 1).padStart(3, '0')}</strong>
+                      </td>
                       <td>
                         <strong>{item.descricao}</strong>
                         <small>{item.ean}</small>
@@ -749,6 +769,7 @@ export default function PosArea({
             </div>
           </section>
         </div>
+        </>
       )}
 
       {section === 'pdv' && (

@@ -1,116 +1,428 @@
-/* Visual ERP desktop denso e utilitário (menos decoração, mais produtividade) */
+/* ==========================================================================
+   NOTZFARMA · Tema Desktop Corporativo estilo GESTAO Varejo / PDV (Windows)
+   ========================================================================== */
+
+:root {
+  --inf-navy: #0c3559;
+  --inf-navy-dark: #07243f;
+  --inf-blue: #145388;
+  --inf-blue-soft: #dce8f5;
+  --inf-bg: #e7ecf2;
+  --inf-surface: #ffffff;
+  --inf-surface-alt: #f3f6fa;
+  --inf-border: #bcc8d6;
+  --inf-border-strong: #8fa3b8;
+  --inf-text: #162433;
+  --inf-muted: #526477;
+  --inf-green: #146c43;
+  --inf-red: #b42318;
+}
+
+html,
+body {
+  font-family: 'Segoe UI', Tahoma, Inter, system-ui, sans-serif !important;
+  font-size: 13px;
+  background: var(--inf-bg) !important;
+  color: var(--inf-text) !important;
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+.panel,
+.content,
+.directory,
+.table-scroll {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ---------- LOGIN ESTILO JANELA DESKTOP WINDOWS ---------- */
+.login {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #07243f 0%, #0f4573 60%, #175c96 100%) !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.login-art,
+.login > aside {
+  display: none !important;
+}
+
+.login-side {
+  width: 100%;
+  max-width: 400px !important;
+  background: #f5f7fa !important;
+  border: 1px solid #9db2c8;
+  border-radius: 3px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35) !important;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.login-brand {
+  background: var(--inf-navy);
+  color: #ffffff;
+  padding: 14px 18px;
+  border-bottom: 3px solid #1d70b8;
+}
+
+.login-brand * {
+  color: #ffffff !important;
+}
+
+.login-form {
+  padding: 18px 20px 20px !important;
+  gap: 8px !important;
+}
+
+.login-form h1 {
+  font-size: 17px !important;
+  margin-bottom: 2px !important;
+  color: var(--inf-navy) !important;
+}
+
+.login-form p {
+  font-size: 12px !important;
+  margin-bottom: 8px !important;
+}
+
+/* ---------- WORKSPACE / MENU LATERAL ESTILO GESTAO ---------- */
+.workspace {
+  background: var(--inf-bg) !important;
+}
 
 .side {
-  width: 224px;
-  padding: 12px 10px;
+  width: 220px !important;
+  background: var(--inf-navy-dark) !important;
+  color: #dce6f1 !important;
+  border-right: 1px solid #04182b !important;
+  padding: 0 !important;
+}
+
+.side > :first-child {
+  padding: 11px 12px;
+  background: var(--inf-navy);
+  border-bottom: 2px solid #1b6ca8;
+}
+
+.side > :first-child * {
+  color: #ffffff !important;
+}
+
+.side nav {
+  padding: 6px 6px 12px;
+  gap: 1px !important;
 }
 
 .side h3 {
-  margin: 10px 8px 4px;
-  font-size: 10px;
-  letter-spacing: 0.06em;
+  margin: 10px 6px 3px !important;
+  font-size: 10px !important;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #7ea8cf !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 2px;
 }
 
 .side nav button {
-  padding: 6px 10px;
-  font-size: 13px;
-  border-radius: 6px;
+  padding: 6px 8px !important;
+  font-size: 12.5px !important;
+  border-radius: 2px !important;
+  color: #d7e3ef !important;
+  background: transparent;
+  font-weight: 500;
 }
 
+.side nav button:hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: #ffffff !important;
+}
+
+.side nav button[aria-current='page'] {
+  background: #1b6ca8 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+.side-end {
+  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+  padding: 8px !important;
+}
+
+.side-end button {
+  color: #dce6f1 !important;
+  border-radius: 2px !important;
+  padding: 6px 8px !important;
+  font-size: 12px !important;
+}
+
+/* ---------- BARRA SUPERIOR ESTILO TOOLBAR WINDOWS ---------- */
 .top {
-  min-height: 50px;
-  padding: 6px 16px;
+  min-height: 44px !important;
+  padding: 4px 14px !important;
+  background: #f4f7fb !important;
+  border-bottom: 1px solid var(--inf-border-strong) !important;
+}
+
+.branch-select {
+  border-radius: 2px !important;
+  border: 1px solid var(--inf-border) !important;
+  background: #ffffff !important;
+  padding: 3px 8px !important;
 }
 
 .content {
-  padding: 14px 16px 46px;
+  padding: 10px 12px 40px !important;
 }
 
 .page-heading {
-  margin-bottom: 12px;
+  margin-bottom: 10px !important;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--inf-border);
 }
 
 .page-heading h1 {
-  font-size: 20px;
+  font-size: 17px !important;
+  font-weight: 700;
+  color: var(--inf-navy) !important;
 }
 
 .page-heading p {
-  font-size: 12px;
+  font-size: 11.5px !important;
+  color: var(--inf-muted) !important;
 }
 
+/* ---------- CARDS & PAINÉIS RETOS CORPORATIVOS ---------- */
 .card {
-  border-radius: 6px;
-  box-shadow: none;
-  border: 1px solid #d5dce4;
+  background: var(--inf-surface) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  border: 1px solid var(--inf-border) !important;
 }
 
 .card-heading {
-  padding: 10px 14px;
+  padding: 7px 10px !important;
+  background: #e9eff6;
+  border-bottom: 1px solid var(--inf-border);
 }
 
 .card-heading h2 {
-  font-size: 14px;
+  font-size: 12.5px !important;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--inf-navy) !important;
 }
 
 .metrics {
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 8px !important;
+  margin-bottom: 10px !important;
 }
 
 .kpi {
-  padding: 10px 12px;
+  padding: 8px 10px !important;
+  border-radius: 2px !important;
+  border-left: 3px solid var(--inf-blue) !important;
+}
+
+.kpi small {
+  font-size: 11px !important;
+  text-transform: uppercase;
+  color: var(--inf-muted);
 }
 
 .kpi strong {
-  font-size: 18px;
+  font-size: 17px !important;
+  color: var(--inf-navy);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- DATAGRID ESTILO DELPHI / GESTAO ---------- */
+.table-scroll table {
+  border-collapse: collapse;
+  width: 100%;
 }
 
 .table-scroll table th {
-  padding: 7px 10px;
-  font-size: 11px;
+  padding: 6px 8px !important;
+  font-size: 11px !important;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.03em;
-  background: #f1f4f8;
+  background: #dde6f0 !important;
+  color: #102a43 !important;
+  border-bottom: 1px solid var(--inf-border-strong) !important;
+  border-right: 1px solid #c5d1de;
+  white-space: nowrap;
 }
 
 .table-scroll table td {
-  padding: 6px 10px;
-  font-size: 13px;
+  padding: 5px 8px !important;
+  font-size: 12.5px !important;
+  border-bottom: 1px solid #dfe6ee !important;
+  border-right: 1px solid #edf2f7;
+  vertical-align: middle;
 }
 
+.table-scroll table tbody tr:nth-child(even) {
+  background: var(--inf-surface-alt);
+}
+
+.table-scroll table tbody tr:hover {
+  background: var(--inf-blue-soft) !important;
+}
+
+.table-scroll table td small {
+  font-size: 11px !important;
+  color: var(--inf-muted);
+}
+
+/* ---------- BOTÕES & ABAS DESKTOP ---------- */
 .btn {
-  padding: 6px 11px;
-  font-size: 12.5px;
-  border-radius: 5px;
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+  font-weight: 600;
+  border-radius: 2px !important;
+}
+
+.btn.primary {
+  background: var(--inf-blue) !important;
+  border: 1px solid var(--inf-navy) !important;
+  color: #ffffff !important;
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--inf-navy) !important;
+}
+
+.btn.ghost {
+  background: #f4f7fa !important;
+  border: 1px solid var(--inf-border-strong) !important;
+  color: var(--inf-text) !important;
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: #e3ebf4 !important;
 }
 
 .tabs {
-  padding: 6px 10px 0;
-  gap: 4px;
+  padding: 4px 8px 0 !important;
+  gap: 2px !important;
+  background: #e9eff6;
+  border-bottom: 1px solid var(--inf-border-strong);
 }
 
 .tabs button {
-  padding: 6px 10px;
-  font-size: 12.5px;
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+  font-weight: 600;
+  border-radius: 2px 2px 0 0 !important;
+  border: 1px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tabs button.on {
+  background: #ffffff !important;
+  color: var(--inf-navy) !important;
+  border-color: var(--inf-border-strong) var(--inf-border-strong) #ffffff !important;
+}
+
+.mark,
+.pill {
+  border-radius: 2px !important;
+  font-size: 11px !important;
+  padding: 2px 6px !important;
 }
 
 .filters {
-  padding: 8px 12px;
+  padding: 7px 10px !important;
+  background: #f4f7fa;
+  border-bottom: 1px solid var(--inf-border);
+}
+
+.field span {
+  font-size: 11px !important;
+  font-weight: 600;
+  color: #2c4157;
 }
 
 .field input,
 .field select {
-  padding: 6px 9px;
-  font-size: 13px;
-  border-radius: 5px;
+  padding: 5px 7px !important;
+  font-size: 12.5px !important;
+  border-radius: 2px !important;
+  border: 1px solid var(--inf-border-strong) !important;
+  background: #ffffff !important;
 }
 
-/* Terminal PDV inline estilo Gestao */
+.field input:focus,
+.field select:focus {
+  outline: 2px solid #9ec5e8 !important;
+  border-color: var(--inf-blue) !important;
+}
+
+.dialog {
+  border-radius: 3px !important;
+  border: 1px solid var(--inf-navy) !important;
+}
+
+.dialog-head {
+  background: var(--inf-navy) !important;
+  color: #ffffff !important;
+  padding: 10px 14px !important;
+}
+
+.dialog-head h2,
+.dialog-head button {
+  color: #ffffff !important;
+}
+
+/* ---------- FRENTE DE CAIXA GESTAO (PDV) ---------- */
+.inf-pdv-banner {
+  background: linear-gradient(90deg, #07243f 0%, #0f4573 100%);
+  color: #ffffff;
+  border: 1px solid #04182b;
+  border-radius: 2px;
+  padding: 7px 12px;
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+}
+
+.inf-pdv-banner strong {
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+
+.inf-pdv-status {
+  background: #146c43;
+  color: #ffffff;
+  padding: 2px 8px;
+  border-radius: 2px;
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+}
+
+.inf-pdv-status.busy {
+  background: #d97706;
+}
+
+.inf-pdv-status.closed {
+  background: #b42318;
+}
+
 .pdv-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.95fr);
-  gap: 12px;
-  margin-bottom: 14px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(310px, 0.9fr);
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 @media (max-width: 960px) {
@@ -121,86 +433,95 @@
 
 .pdv-bar {
   display: grid;
-  grid-template-columns: 2fr 90px auto;
-  gap: 8px;
-  padding: 10px 12px;
-  background: #f8fafc;
-  border-bottom: 1px solid #d5dce4;
+  grid-template-columns: 2fr 78px auto;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #e9eff6;
+  border-bottom: 1px solid var(--inf-border-strong);
   align-items: end;
 }
 
 .pdv-summary {
-  padding: 12px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  background: #f7f9fc !important;
 }
 
 .pdv-total-box {
-  background: #0f172a;
-  color: #f8fafc;
-  border-radius: 6px;
-  padding: 10px 14px;
+  background: #07243f;
+  color: #ffffff;
+  border: 1px solid #04182b;
+  border-radius: 2px;
+  padding: 9px 12px;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
 }
 
 .pdv-total-box small {
-  color: #94a3b8;
-  font-size: 11px;
+  color: #9dc3e6;
+  font-size: 10.5px;
+  font-weight: 700;
   text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .pdv-total-box strong {
-  font-size: 24px;
+  font-size: 26px;
+  font-family: Consolas, 'Cascadia Mono', monospace;
   font-variant-numeric: tabular-nums;
+  color: #7ef2a9;
 }
 
 .pdv-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 6px;
 }
 
 .pdv-troco {
-  background: #ecfdf5;
-  border: 1px solid #86efac;
-  color: #14532d;
+  background: #e6f4ea;
+  border: 1px solid #146c43;
+  color: #0d4a2e;
   padding: 6px 10px;
-  border-radius: 5px;
+  border-radius: 2px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
+  font-family: Consolas, monospace;
   display: flex;
   justify-content: space-between;
 }
 
-/* Barra fixa de atalhos de teclado no rodapé */
+/* ---------- BARRA DE STATUS WINDOWS FIXA NO RODAPÉ ---------- */
 .hotkey-bar {
   position: fixed;
-  left: 224px;
+  left: 220px;
   right: 0;
   bottom: 0;
-  height: 30px;
-  background: #1e293b;
-  color: #cbd5e1;
-  font-size: 11.5px;
+  height: 26px;
+  background: #0c3559;
+  color: #dce6f1;
+  border-top: 1px solid #04182b;
+  font-size: 11px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 14px;
+  gap: 12px;
+  padding: 0 12px;
   z-index: 25;
   overflow-x: auto;
   white-space: nowrap;
 }
 
 .hotkey-bar kbd {
-  background: #334155;
-  color: #f8fafc;
+  background: #1b6ca8;
+  color: #ffffff;
   padding: 1px 5px;
-  border-radius: 3px;
-  font-family: monospace;
-  font-size: 11px;
+  border-radius: 2px;
+  font-family: Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
   margin-right: 4px;
 }
 
@@ -214,6 +535,7 @@
   .side,
   .top,
   .hotkey-bar,
+  .inf-pdv-banner,
   .btn,
   .tabs,
   .pdv-grid {
