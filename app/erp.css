@@ -647,14 +647,40 @@ body {
   }
 }
 
+.thermal-receipt {
+  display: none;
+}
+
 @media print {
   .side,
   .top,
+  .inf-menubar,
   .hotkey-bar,
   .inf-pdv-banner,
+  .page-heading,
+  .directory,
   .btn,
   .tabs,
   .pdv-grid {
     display: none !important;
+  }
+  .thermal-receipt {
+    display: block !important;
+    width: 76mm;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 11px;
+    line-height: 1.35;
+    color: #000000;
+    background: #ffffff;
+    margin: 0;
+    padding: 4mm;
+  }
+  .thermal-receipt h3 {
+    font-size: 13px;
+    text-align: center;
+    margin: 0 0 2px;
+  }
+  .thermal-receipt p {
+    margin: 2px 0;
   }
 }

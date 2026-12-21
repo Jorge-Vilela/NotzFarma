@@ -180,9 +180,9 @@ export default function Panel({
         : mode === 'estoque'
           ? s === 'validades' || s === 'sngpc' || s === 'encomendas' || s === 'rede'
           : mode === 'gestao'
-            ? s === 'financeiro' || s === 'convenios' || s === 'dre'
+            ? s === 'financeiro' || s === 'convenios' || s === 'dre' || s === 'integracoes'
             : mode === 'admin'
-              ? s === 'dre'
+              ? s === 'dre' || s === 'integracoes'
               : false,
   );
   const posList = (Object.keys(posSections) as PosSection[]).filter((s) =>
@@ -545,6 +545,7 @@ export default function Panel({
       label: 'Sistema',
       items: [
         { label: 'Visão Geral da Filial', run: () => openTarget({ page: 'painel' }) },
+        { label: 'Integrações (SEFAZ, Pix, TEF, PBM) e Importar CSV', run: () => openTarget({ pro: 'integracoes' }) },
         { label: 'Atualizar Dados', run: () => { setOpenMenu(null); void update(); } },
         { label: 'Sair da Conta', run: () => { setOpenMenu(null); void logout(); } },
       ],
@@ -571,6 +572,7 @@ export default function Panel({
         { label: 'SNGPC', active: proSection === 'sngpc', run: () => openTarget({ pro: 'sngpc' }) },
         { label: 'Financeiro', active: proSection === 'financeiro', run: () => openTarget({ pro: 'financeiro' }) },
         { label: 'DRE / Comissões', active: proSection === 'dre', run: () => openTarget({ pro: 'dre' }) },
+        { label: 'Integrações / CSV', active: proSection === 'integracoes', run: () => openTarget({ pro: 'integracoes' }) },
       ];
   return (
     <div className={'workspace' + (isDesktop ? ' desktop-erp' : '')}>

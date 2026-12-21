@@ -4,12 +4,15 @@ import {
   CalendarClock,
   Check,
   CircleAlert,
+  Download,
   FileSpreadsheet,
   Globe,
   HandCoins,
   PackageSearch,
   Plus,
+  Settings,
   ShieldAlert,
+  Upload,
   X,
 } from 'lucide-react';
 import type { View } from '@/lib/model';
@@ -32,6 +35,7 @@ export const gestaoProSections = {
   sngpc: { name: 'SNGPC (Controlados)', icon: ShieldAlert },
   encomendas: { name: 'Encomendas', icon: PackageSearch },
   rede: { name: 'Estoque na Rede', icon: Globe },
+  integracoes: { name: 'Integrações, SEFAZ e CSV', icon: Settings },
 };
 export type GestaoProSection = keyof typeof gestaoProSections;
 
@@ -100,6 +104,19 @@ export default function GestaoProArea({
   const [pmc, setPmc] = useState('20.00');
   const [userId, setUserId] = useState('');
   const [comissaoPct, setComissaoPct] = useState('3');
+  const [csvText, setCsvText] = useState('');
+  const [cfgFiscalProv, setCfgFiscalProv] = useState<'Simulador' | 'Focus NFe' | 'ACBr' | 'TecnoSpeed'>('Simulador');
+  const [cfgFiscalAmb, setCfgFiscalAmb] = useState<'Homologação' | 'Produção'>('Homologação');
+  const [cfgUf, setCfgUf] = useState('RN');
+  const [cfgSerie, setCfgSerie] = useState('1');
+  const [cfgCsc, setCfgCsc] = useState('');
+  const [cfgPixChave, setCfgPixChave] = useState('');
+  const [cfgPixRec, setCfgPixRec] = useState('');
+  const [cfgTef, setCfgTef] = useState<'Simulador' | 'SiTef' | 'Stone' | 'Mercado Pago'>('Simulador');
+  const [cfgPbm, setCfgPbm] = useState<'Simulador' | 'Farmácia Popular' | 'Funcional' | 'e-Pharma'>('Simulador');
+  const [cfgCrf, setCfgCrf] = useState('');
+  const [cfgLargura, setCfgLargura] = useState<'58' | '80'>('80');
+  const [cfgRedeUrl, setCfgRedeUrl] = useState('http://127.0.0.1:3000');
 
   const reload = useCallback(async () => {
     try {
@@ -232,7 +249,53 @@ export default function GestaoProArea({
         usuarioId: userId || pro!.comissoes[0]?.usuario_id,
         comissaoPct: Number(comissaoPct),
       });
+    } else if (modal === 'csv') {
+      await send('importarCatalogo', { csv: csvText });
+      setCsvText('');
+    } else if (modal === 'integracoes') {
+      await send('configIntegracoes', {
+        fiscalProvedor: cfgFiscalProv,
+        fiscalAmbiente: cfgFiscalAmb,
+        fiscalUf: cfgUf.trim().toUpperCase(),
+        fiscalSerie: Number(cfgSerie) || 1,
+        fiscalCscId: cfgCsc.trim() || null,
+        pixChave: cfgPixChave.trim() || null,
+        pixRecebedor: cfgPixRec.trim() || null,
+        tefProvedor: cfgTef,
+        pbmProvedor: cfgPbm,
+        sngpcCrfRt: cfgCrf.trim() || null,
+        impressoraLarguraMm: cfgLargura === '58' ? 58 : 80,
+        servidorRedeUrl: cfgRedeUrl.trim() || 'http://127.0.0.1:3000',
+      });
     }
+  }
+
+  function exportSngpcXml() {
+    const esc = (s: string | null | undefined) =>
+      String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const items = pro!.sngpc
+      .map(
+        (r) =>
+          `    <movimento tipo="${esc(r.tipo)}" data="${esc(r.criado_em)}">\n` +
+          `      <sku>${esc(r.sku)}</sku><produto>${esc(r.descricao)}</produto><lote>${esc(r.lote)}</lote><quantidade>${r.quantidade}</quantidade>\n` +
+          `      <receita>${esc(r.numero_receita)}</receita><crm>${esc(r.prescritor_crm)}</crm><comprador>${esc(r.comprador_documento)}</comprador>\n` +
+          `    </movimento>`,
+      )
+      .join('\n');
+    const xml =
+      `<?xml version="1.0" encoding="UTF-8"?>\n<mensagemSNGPC xmlns="urn:sngpc-schema">\n` +
+      `  <cabecalho><filial>${esc(view.current.nome)}</filial><crfRT>${esc(pro!.integracoes.sngpc_crf_rt)}</crfRT><geradoEm>${new Date().toISOString()}</geradoEm></cabecalho>\n` +
+      `  <movimentacoes>\n${items}\n  </movimentacoes>\n</mensagemSNGPC>\n`;
+    const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sngpc-movimentacao.xml';
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   const validadesFiltradas = faixaFiltro
@@ -335,22 +398,68 @@ export default function GestaoProArea({
               Baixar perda / vencido
             </button>
           )}
-          {section === 'sngpc' && mayGestaoPro(role, 'sngpc') && (
-            <button
-              className="btn primary"
-              onClick={() => {
-                setLoteId(stock.lotes[0]?.id || '');
-                setQtd('1');
-                setReceita('');
-                setCrm('');
-                setDocComprador('');
-                setMotivo('Escrituração Portaria 344');
-                setModal('sngpc');
-              }}
-            >
-              <Plus />
-              Escriturar controlado
-            </button>
+          {section === 'sngpc' && (
+            <>
+              <button className="btn ghost" onClick={exportSngpcXml}>
+                <Download size={14} />
+                Exportar XML SNGPC
+              </button>
+              {mayGestaoPro(role, 'sngpc') && (
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    setLoteId(stock.lotes[0]?.id || '');
+                    setQtd('1');
+                    setReceita('');
+                    setCrm('');
+                    setDocComprador('');
+                    setMotivo('Escrituração Portaria 344');
+                    setModal('sngpc');
+                  }}
+                >
+                  <Plus />
+                  Escriturar controlado
+                </button>
+              )}
+            </>
+          )}
+          {section === 'integracoes' && mayGestaoPro(role, 'configIntegracoes') && (
+            <>
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  setCsvText(
+                    'SKU;DESCRICAO;FABRICANTE;CATEGORIA;UNIDADE;EAN;EMBALAGEM;FATOR;PRECO;CUSTO;PMC;CONTROLADO\n',
+                  );
+                  setModal('csv');
+                }}
+              >
+                <Upload size={14} />
+                Importar CSV / CMED
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  const cfg = pro.integracoes;
+                  setCfgFiscalProv(cfg.fiscal_provedor);
+                  setCfgFiscalAmb(cfg.fiscal_ambiente);
+                  setCfgUf(cfg.fiscal_uf);
+                  setCfgSerie(String(cfg.fiscal_serie));
+                  setCfgCsc(cfg.fiscal_csc_id || '');
+                  setCfgPixChave(cfg.pix_chave || '');
+                  setCfgPixRec(cfg.pix_recebedor || view.current.empresa);
+                  setCfgTef(cfg.tef_provedor);
+                  setCfgPbm(cfg.pbm_provedor);
+                  setCfgCrf(cfg.sngpc_crf_rt || '');
+                  setCfgLargura(String(cfg.impressora_largura_mm) as '58' | '80');
+                  setCfgRedeUrl(cfg.servidor_rede_url);
+                  setModal('integracoes');
+                }}
+              >
+                <Settings size={14} />
+                Editar integrações
+              </button>
+            </>
           )}
           {section === 'encomendas' && mayGestaoPro(role, 'encomenda') && (
             <button
@@ -758,6 +867,53 @@ export default function GestaoProArea({
         </section>
       )}
 
+      {section === 'integracoes' && (
+        <section className="card directory">
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Módulo / Integração</th>
+                  <th>Configuração atual da filial</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>SEFAZ / NFC-e / NF-e</strong></td>
+                  <td>
+                    {pro.integracoes.fiscal_provedor} · Ambiente: <strong>{pro.integracoes.fiscal_ambiente}</strong> · UF: {pro.integracoes.fiscal_uf} · Série {pro.integracoes.fiscal_serie}
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>Pix (BACEN Copia-e-Cola)</strong></td>
+                  <td>
+                    Chave: <strong>{pro.integracoes.pix_chave || 'Não configurada'}</strong> · Recebedor: {pro.integracoes.pix_recebedor || '-'}
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>TEF / Maquininha</strong></td>
+                  <td>{pro.integracoes.tef_provedor}</td>
+                </tr>
+                <tr>
+                  <td><strong>PBM / Farmácia Popular</strong></td>
+                  <td>{pro.integracoes.pbm_provedor}</td>
+                </tr>
+                <tr>
+                  <td><strong>SNGPC / Responsável Técnico</strong></td>
+                  <td>CRF RT: {pro.integracoes.sngpc_crf_rt || 'Não informado'}</td>
+                </tr>
+                <tr>
+                  <td><strong>Impressora Térmica & Rede Local</strong></td>
+                  <td>
+                    Bobina {pro.integracoes.impressora_largura_mm}mm · Servidor dos caixas: <code>{pro.integracoes.servidor_rede_url}</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {modal && (
         <div className="backdrop">
           <form className="dialog" role="dialog" aria-modal="true" onSubmit={onSubmit}>
@@ -771,6 +927,8 @@ export default function GestaoProArea({
                 {modal === 'encomenda' && 'Registrar encomenda'}
                 {modal === 'promocao' && 'Promoção, custo médio e PMC'}
                 {modal === 'comissao' && 'Definir % comissão do vendedor'}
+                {modal === 'csv' && 'Importar catálogo CSV / Tabela CMED'}
+                {modal === 'integracoes' && 'Configurar integrações da filial'}
               </h2>
               <button type="button" className="icon-btn" onClick={() => setModal(null)}>
                 <X />
@@ -1022,6 +1180,103 @@ export default function GestaoProArea({
                       onChange={(e) => setComissaoPct(e.target.value)}
                       required
                     />
+                  </label>
+                </>
+              )}
+              {modal === 'csv' && (
+                <>
+                  <label className="field">
+                    <span>Carregar arquivo .CSV (ou cole abaixo)</span>
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (file) setCsvText(await file.text());
+                      }}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Conteúdo CSV (SKU;DESCRICAO;FABRICANTE;CATEGORIA;UNIDADE;EAN;EMBALAGEM;FATOR;PRECO;CUSTO;PMC;CONTROLADO)</span>
+                    <textarea
+                      rows={8}
+                      style={{ width: '100%', fontFamily: 'monospace', fontSize: 11.5, padding: 6, border: '1px solid #8fa3b8' }}
+                      value={csvText}
+                      onChange={(e) => setCsvText(e.target.value)}
+                      required
+                    />
+                  </label>
+                </>
+              )}
+              {modal === 'integracoes' && (
+                <>
+                  <label className="field">
+                    <span>Provedor Fiscal (NFC-e / NF-e)</span>
+                    <select value={cfgFiscalProv} onChange={(e) => setCfgFiscalProv(e.target.value as typeof cfgFiscalProv)}>
+                      <option value="Simulador">Simulador local</option>
+                      <option value="Focus NFe">Focus NFe</option>
+                      <option value="ACBr">ACBr / PlugNotas</option>
+                      <option value="TecnoSpeed">TecnoSpeed</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Ambiente Fiscal</span>
+                    <select value={cfgFiscalAmb} onChange={(e) => setCfgFiscalAmb(e.target.value as typeof cfgFiscalAmb)}>
+                      <option value="Homologação">Homologação (testes SEFAZ)</option>
+                      <option value="Produção">Produção</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>UF / Série NFC-e</span>
+                    <div className="flex gap-2">
+                      <input maxLength={2} style={{ width: 64 }} value={cfgUf} onChange={(e) => setCfgUf(e.target.value)} required />
+                      <input type="number" min={1} value={cfgSerie} onChange={(e) => setCfgSerie(e.target.value)} required />
+                    </div>
+                  </label>
+                  <label className="field">
+                    <span>CSC ID (SEFAZ)</span>
+                    <input value={cfgCsc} onChange={(e) => setCfgCsc(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Chave Pix (gera Copia-e-Cola BACEN no PDV)</span>
+                    <input placeholder="CNPJ, e-mail, celular ou chave aleatória" value={cfgPixChave} onChange={(e) => setCfgPixChave(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Nome do recebedor Pix</span>
+                    <input value={cfgPixRec} onChange={(e) => setCfgPixRec(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Provedor TEF / Cartões</span>
+                    <select value={cfgTef} onChange={(e) => setCfgTef(e.target.value as typeof cfgTef)}>
+                      <option value="Simulador">Simulador</option>
+                      <option value="SiTef">SiTef</option>
+                      <option value="Stone">Stone</option>
+                      <option value="Mercado Pago">Mercado Pago</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Portal PBM / Farmácia Popular</span>
+                    <select value={cfgPbm} onChange={(e) => setCfgPbm(e.target.value as typeof cfgPbm)}>
+                      <option value="Simulador">Simulador</option>
+                      <option value="Farmácia Popular">Farmácia Popular (DATASUS)</option>
+                      <option value="Funcional">Funcional</option>
+                      <option value="e-Pharma">e-Pharma</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>CRF do Farmacêutico Responsável Técnico (SNGPC)</span>
+                    <input value={cfgCrf} onChange={(e) => setCfgCrf(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>Impressora térmica</span>
+                    <select value={cfgLargura} onChange={(e) => setCfgLargura(e.target.value as '58' | '80')}>
+                      <option value="80">Bobina 80mm (Elgin / Epson / Bematech)</option>
+                      <option value="58">Bobina 58mm</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>URL do servidor na rede local (para PCs dos caixas)</span>
+                    <input value={cfgRedeUrl} onChange={(e) => setCfgRedeUrl(e.target.value)} required />
                   </label>
                 </>
               )}

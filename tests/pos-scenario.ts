@@ -675,6 +675,25 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
     expect(pro.perdas.length).toBeGreaterThanOrEqual(1);
     expect(pro.encomendas.some((e) => e.id === enc.id && e.estado === 'Disponível')).toBe(true);
     expect(pro.dre.faturamentoLiquido).toBeGreaterThan(0);
+
+    // Configurações de integrações + Importação CSV/CMED
+    await sendPro('configIntegracoes', {
+      fiscalProvedor: 'Focus NFe',
+      fiscalAmbiente: 'Homologação',
+      fiscalUf: 'RN',
+      fiscalSerie: 1,
+      pixChave: '11111111000191',
+      pixRecebedor: 'Farmacia Horizonte',
+      tefProvedor: 'Stone',
+      pbmProvedor: 'Farmácia Popular',
+      sngpcCrfRt: 'CRF-RN-9999',
+      impressoraLarguraMm: 80,
+      servidorRedeUrl: 'http://192.168.1.100:3000',
+    });
+    const imp = await sendPro('importarCatalogo', {
+      csv: 'SKU;DESCRICAO;FABRICANTE;CATEGORIA;UNIDADE;EAN;EMBALAGEM;FATOR;PRECO;CUSTO;PMC;CONTROLADO\nCSV-1;Dipirona CSV 500mg;Medley;Medicamento;UN;7896422500111;CX;1;9.50;3.20;12.00;NAO\n',
+    });
+    expect(imp.importados).toBe(1);
   });
 
   for (const ctx of [op, ph]) await ctx.dispose();

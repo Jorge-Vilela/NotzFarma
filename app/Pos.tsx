@@ -72,6 +72,10 @@ export default function PosArea({
   const [pos, setPos] = useState<PosView | null>(null);
   const [stock, setStock] = useState<Stock | null>(null);
   const [convenios, setConvenios] = useState<GestaoProView['convenios']>([]);
+  const [integracoes, setIntegracoes] = useState<GestaoProView['integracoes'] | null>(null);
+  const [searchF3, setSearchF3] = useState('');
+  const [preSaleNum, setPreSaleNum] = useState('');
+  const [printSale, setPrintSale] = useState<Sale | null>(null);
   const [tab, setTab] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -117,6 +121,7 @@ export default function PosArea({
       setPos(p);
       setStock(s);
       setConvenios(pr.convenios || []);
+      setIntegracoes(pr.integracoes || null);
       setError('');
     } catch (e) {
       if (e instanceof RequestError && e.status === 401) return expire(e.message);
@@ -136,6 +141,7 @@ export default function PosArea({
         setPos(p);
         setStock(s);
         setConvenios(pr.convenios || []);
+        setIntegracoes(pr.integracoes || null);
         setError('');
       })
       .catch((e: unknown) => {
@@ -319,6 +325,10 @@ export default function PosArea({
       if (e.key === 'F2' && section === 'pdv') {
         e.preventDefault();
         scanRef.current?.focus();
+      } else if (e.key === 'F3' && section === 'pdv') {
+        e.preventDefault();
+        setSearchF3('');
+        setModal('f3');
       } else if (e.key === 'F4' && section === 'pdv' && cart.length > 0 && !busy) {
         e.preventDefault();
         void finalizeDirect('Venda');
@@ -464,6 +474,50 @@ export default function PosArea({
                   Registrar falta (balcão)
                 </button>
               )}
+              <button
+                className="btn ghost"
+                onClick={() => {
+                  setSearchF3('');
+                  setModal('f3');
+                }}
+              >
+                Buscar Produto [F3]
+              </button>
+              <form
+                className="flex gap-1 items-center"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const found = pos.vendas.find(
+                    (v) => v.numero === preSaleNum.trim() && ['Rascunho', 'Reservada', 'Separada'].includes(v.estado),
+                  );
+                  if (!found) {
+                    setError('Pré-venda #' + preSaleNum + ' não encontrada ou já encerrada.');
+                    return;
+                  }
+                  setError('');
+                  setPreSaleNum('');
+                  if (found.estado === 'Rascunho') {
+                    void send('reservar', { venda: found.id, versao: found.versao }, `Pré-venda #${found.numero} reservada. Clique em Receber.`);
+                  } else {
+                    setActiveSale(found);
+                    setMeio1('Dinheiro');
+                    setValor1((found.total_centavos / 100).toFixed(2));
+                    setValor2('');
+                    setSimFiscal('aprovar');
+                    setModal('pagar');
+                  }
+                }}
+              >
+                <input
+                  style={{ width: 115, padding: '4px 7px', fontSize: 12, border: '1px solid #8fa3b8' }}
+                  placeholder="Puxar Pré-venda #"
+                  value={preSaleNum}
+                  onChange={(e) => setPreSaleNum(e.target.value)}
+                />
+                <button type="submit" className="btn ghost">
+                  Puxar
+                </button>
+              </form>
             </>
           )}
           {section === 'caixa' && (
@@ -904,11 +958,14 @@ export default function PosArea({
                             {v.estado === 'Concluída' && (
                               <button
                                 className="btn ghost"
-                                title="Imprimir comprovante"
-                                onClick={() => window.print()}
+                                title="Imprimir cupom 80mm"
+                                onClick={() => {
+                                  setPrintSale(v);
+                                  setTimeout(() => window.print(), 60);
+                                }}
                               >
                                 <Printer size={14} />
-                                Cupom
+                                Cupom 80mm
                               </button>
                             )}
                             {v.estado === 'Pendente fiscal' && mayPos(role, 'consultarFiscal') && (
@@ -1201,10 +1258,45 @@ export default function PosArea({
         </section>
       )}
 
+      {/* Cupom Térmico 80mm (visível apenas na impressão) */}
+      {printSale && (
+        <div className="thermal-receipt">
+          <h3>{view.current.empresa}</h3>
+          <p>
+            Filial {view.current.nome} · {view.current.cidade}
+          </p>
+          <p>----------------------------------------</p>
+          <p>
+            CUPOM #{printSale.numero} · {when(printSale.criado_em, view)}
+          </p>
+          {printSale.vendedor_codigo && <p>VENDEDOR: {printSale.vendedor_codigo}</p>}
+          <p>----------------------------------------</p>
+          {printSale.itens.map((it) => (
+            <p key={it.ean}>
+              {it.quantidade}x {it.descricao} — {money(it.total_centavos)}
+            </p>
+          ))}
+          <p>----------------------------------------</p>
+          <p>SUBTOTAL: {money(printSale.subtotal_centavos)}</p>
+          {printSale.desconto_centavos > 0 && <p>DESCONTO: -{money(printSale.desconto_centavos)}</p>}
+          {(printSale.repasse_centavos ?? 0) > 0 && <p>REPASSE PBM: -{money(printSale.repasse_centavos!)}</p>}
+          <p>
+            <strong>TOTAL PAGO: {money(printSale.total_centavos)}</strong>
+          </p>
+          {(printSale.troco_centavos ?? 0) > 0 && <p>TROCO: {money(printSale.troco_centavos!)}</p>}
+          {integracoes?.pix_chave && <p>PIX: {integracoes.pix_chave}</p>}
+          <p>----------------------------------------</p>
+          <p>Obrigado pela preferência!</p>
+        </div>
+      )}
+
       {/* Barra fixa de atalhos no rodapé */}
       <div className="hotkey-bar">
         <span>
-          <kbd>F2</kbd>Bipar EAN / Produto
+          <kbd>F2</kbd>Bipar EAN
+        </span>
+        <span>
+          <kbd>F3</kbd>Buscar Produto
         </span>
         <span>
           <kbd>F4</kbd>Vender e Receber
@@ -1233,12 +1325,93 @@ export default function PosArea({
                 {modal === 'demanda' && 'Registrar falta no balcão'}
                 {modal === 'inventario' && 'Contagem de inventário'}
                 {modal === 'devolver' && 'Registrar devolução segregada'}
+                {modal === 'f3' && 'Busca Rápida de Produtos [F3]'}
               </h2>
               <button type="button" className="icon-btn" onClick={() => setModal(null)}>
                 <X />
               </button>
             </div>
             <div className="dialog-body">
+              {modal === 'f3' && (
+                <>
+                  <label className="field">
+                    <span>Pesquisar por Nome, SKU, EAN ou Princípio Ativo</span>
+                    <input
+                      autoFocus
+                      placeholder="Digite para filtrar..."
+                      value={searchF3}
+                      onChange={(e) => setSearchF3(e.target.value)}
+                    />
+                  </label>
+                  <div className="table-scroll" style={{ maxHeight: 320, overflowY: 'auto' }}>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Produto</th>
+                          <th>EAN</th>
+                          <th>Preço</th>
+                          <th></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pos.precos
+                          .filter((p) => {
+                            const q = searchF3.trim().toLowerCase();
+                            if (!q) return true;
+                            const prod = stock.produtos.find((x) => x.id === p.produto_id);
+                            const hay = [p.descricao, p.sku, p.ean, prod?.ficha?.principio || '']
+                              .join(' ')
+                              .toLowerCase();
+                            return hay.includes(q);
+                          })
+                          .slice(0, 30)
+                          .map((p) => (
+                            <tr key={p.ean}>
+                              <td>
+                                <strong>{p.descricao}</strong>
+                                <small>{p.sku}</small>
+                              </td>
+                              <td>{p.ean}</td>
+                              <td>
+                                <strong>{money(p.valor_centavos)}</strong>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="btn primary"
+                                  onClick={() => {
+                                    setCart((prev) => {
+                                      const idx = prev.findIndex((x) => x.ean === p.ean);
+                                      if (idx >= 0) {
+                                        const c = [...prev];
+                                        c[idx] = { ...c[idx], quantidade: c[idx].quantidade + 1 };
+                                        return c;
+                                      }
+                                      return [
+                                        ...prev,
+                                        {
+                                          ean: p.ean,
+                                          descricao: p.descricao,
+                                          embalagem: p.embalagem,
+                                          precoCentavos: p.valor_centavos,
+                                          quantidade: 1,
+                                        },
+                                      ];
+                                    });
+                                    setModal(null);
+                                    scanRef.current?.focus();
+                                  }}
+                                >
+                                  Incluir
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
               {modal === 'preco' && (
                 <>
                   <label className="field">
