@@ -5,6 +5,7 @@ import {
   BarChart3,
   Check,
   CircleAlert,
+  Download,
   Plus,
   TrendingUp,
   UserCheck,
@@ -43,6 +44,18 @@ function when(date: string, v: View) {
     dateStyle: 'short',
     timeStyle: 'short',
   });
+}
+
+function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]) {
+  const esc = (v: string | number) => '"' + String(v).replace(/"/g, '""') + '"';
+  const csv = [headers.map(esc).join(';'), ...rows.map((r) => r.map(esc).join(';'))].join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export default function GestaoArea({
@@ -195,6 +208,78 @@ export default function GestaoArea({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {section === 'curva' && (
+            <button
+              className="btn ghost"
+              onClick={() =>
+                downloadCSV(
+                  'curvas-abcdefz.csv',
+                  ['Curva', 'SKU', 'Produto', 'Qtd', 'Faturamento', '% Part', '% Acum', 'Estoque'],
+                  curveRows.map((c) => [
+                    c.curva,
+                    c.sku,
+                    c.descricao,
+                    c.qtd_vendida,
+                    (c.faturamento_centavos / 100).toFixed(2),
+                    c.participacao_pct,
+                    c.acumulado_pct,
+                    c.estoque_atual,
+                  ]),
+                )
+              }
+            >
+              <Download size={15} />
+              Exportar CSV
+            </button>
+          )}
+          {section === 'vendas' && (
+            <button
+              className="btn ghost"
+              onClick={() =>
+                downloadCSV(
+                  'vendas-vendedores.csv',
+                  ['Codigo', 'Vendedor', 'Cupons', 'Unidades', 'Total', 'Ticket Medio', '% Part'],
+                  rep.vendasPorVendedor.map((v) => [
+                    v.vendedor_codigo,
+                    v.vendedor_nome,
+                    v.cupons,
+                    v.unidades,
+                    (v.total_centavos / 100).toFixed(2),
+                    (v.ticket_medio_centavos / 100).toFixed(2),
+                    v.participacao_pct,
+                  ]),
+                )
+              }
+            >
+              <Download size={15} />
+              Exportar CSV
+            </button>
+          )}
+          {section === 'faltas' && (
+            <button
+              className="btn ghost"
+              onClick={() =>
+                downloadCSV(
+                  'faltas-estoque.csv',
+                  ['SKU', 'Produto', 'Situacao', 'Estoque', 'Minimo', 'Maximo', 'Em Transito', 'Perdidas', 'Sugestao'],
+                  rep.faltas.map((f) => [
+                    f.sku,
+                    f.descricao,
+                    f.situacao,
+                    f.estoque_atual,
+                    f.minimo,
+                    f.maximo,
+                    f.a_caminho,
+                    f.demandas_perdidas,
+                    f.sugestao_compra,
+                  ]),
+                )
+              }
+            >
+              <Download size={15} />
+              Exportar CSV
+            </button>
+          )}
           {section === 'faltas' && mayGestao(role, 'parametroEstoque') && (
             <button
               className="btn primary"

@@ -32,6 +32,7 @@ import { Editor, type Edit } from './Editor';
 import StockArea, { StockShortcut, sections, type Section } from './Stock';
 import PosArea, { posSections, type PosSection } from './Pos';
 import GestaoArea, { gestaoSections, type GestaoSection } from './Gestao';
+import GestaoProArea, { gestaoProSections, type GestaoProSection } from './GestaoPro';
 import { isManager } from '@/lib/stock-model';
 
 type DesktopMode = 'all' | 'pdv' | 'estoque' | 'gestao' | 'admin';
@@ -170,6 +171,20 @@ export default function Panel({
   const [gestaoSection, setGestaoSection] = useState<GestaoSection | null>(() =>
     mode === 'gestao' ? 'vendas' : null,
   );
+  const [proSection, setProSection] = useState<GestaoProSection | null>(null);
+  const proList = (Object.keys(gestaoProSections) as GestaoProSection[]).filter((s) =>
+    mode === 'all'
+      ? true
+      : mode === 'pdv'
+        ? s === 'rede' || s === 'encomendas'
+        : mode === 'estoque'
+          ? s === 'validades' || s === 'sngpc' || s === 'encomendas' || s === 'rede'
+          : mode === 'gestao'
+            ? s === 'financeiro' || s === 'convenios' || s === 'dre'
+            : mode === 'admin'
+              ? s === 'dre'
+              : false,
+  );
   const posList = (Object.keys(posSections) as PosSection[]).filter((s) =>
     mode === 'all'
       ? true
@@ -255,6 +270,7 @@ export default function Panel({
     setSection(null);
     setPosSection(null);
     setGestaoSection(null);
+    setProSection(null);
     setPage(p);
     setSearch('');
     setSidebar(false);
@@ -467,7 +483,11 @@ export default function Panel({
                 )}
                 <button
                   onClick={() => go(p)}
-                  aria-current={!section && !posSection && !gestaoSection && currentPage === p ? 'page' : undefined}
+                  aria-current={
+                    !section && !posSection && !gestaoSection && !proSection && currentPage === p
+                      ? 'page'
+                      : undefined
+                  }
                 >
                   <Icon />
                   {pages[p].title}
@@ -532,6 +552,27 @@ export default function Panel({
                             >
                               <InfIcon />
                               {gestaoSections[is].name}
+                            </button>
+                          );
+                        })}
+                      </>
+                    )}
+                    {proList.length > 0 && (
+                      <>
+                        <h3>Financeiro, SNGPC e Rede</h3>
+                        {proList.map((ps) => {
+                          const ProIcon = gestaoProSections[ps].icon;
+                          return (
+                            <button
+                              key={ps}
+                              aria-current={proSection === ps ? 'page' : undefined}
+                              onClick={() => {
+                                go('painel');
+                                setProSection(ps);
+                              }}
+                            >
+                              <ProIcon />
+                              {gestaoProSections[ps].name}
                             </button>
                           );
                         })}
@@ -607,7 +648,18 @@ export default function Panel({
               </button>
             </p>
           )}
-          {gestaoSection ? (
+          {proSection ? (
+            <GestaoProArea
+              key={proSection + current.perfil}
+              view={view}
+              section={proSection}
+              expire={clear}
+              done={(msg) => {
+                setNotice(msg);
+                update();
+              }}
+            />
+          ) : gestaoSection ? (
             <GestaoArea
               key={gestaoSection + current.perfil}
               view={view}

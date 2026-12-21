@@ -87,6 +87,10 @@ test.afterAll(async () => {
   for (const table of [
     'idempotencia',
     'auditoria',
+    'encomendas',
+    'perdas',
+    'sngpc_escrituracao',
+    'titulos',
     'transferencias',
     'parametros_estoque',
     'atendimentos',
@@ -95,6 +99,7 @@ test.afterAll(async () => {
     'devolucoes',
     'reservas',
     'vendas',
+    'convenios',
     'movimentos_caixa',
     'turnos',
     'precos',

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { paths, stockPath, ledgerPath, type Stock, type Ledger } from '../lib/stock-model';
 import { posPaths, posViewPath, type PosView, type ShiftClosing } from '../lib/pos-model';
 import { gestaoPaths, reportsPath, type ReportsView } from '../lib/gestao-model';
+import { gestaoProPaths, gestaoProViewPath, type GestaoProView } from '../lib/gestao-pro-model';
 import { structurePath, usersPath } from '../lib/model';
 
 type Inputs = {
@@ -592,6 +593,88 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
     expect(rep.curvaABCDEFZ.some((c) => c.curva === 'A')).toBe(true);
     expect(rep.faltas.some((f) => f.sku === 'E2HIG1' && f.situacao === 'Zerado')).toBe(true);
     expect(rep.transferencias.some((t) => t.id === trf.id && t.estado === 'Recebida')).toBe(true);
+
+    // Gestao Pro: Convênio/PBM + Financeiro baixa parcial + SNGPC + Perda + Encomenda + Comissão + DRE
+    const sendPro = async (
+      acao: keyof typeof gestaoProPaths,
+      payload: Record<string, unknown>,
+      ctx = admin,
+      expected = 200,
+    ) => {
+      const res = await ctx.post('/api/v1/' + gestaoProPaths[acao] + '?lojaId=' + a, {
+        data: { acao, ...payload },
+        headers: { 'Idempotency-Key': randomUUID() },
+      });
+      const body = await res.json();
+      expect(res.status(), 'pro:' + acao + ' ' + JSON.stringify(body)).toBe(expected);
+      return body as Record<string, unknown>;
+    };
+
+    const conv = await sendPro('convenio', {
+      codigo: 'PBM1',
+      nome: 'Farmácia Popular Teste',
+      tipo: 'Farmácia Popular',
+      descontoPct: 10,
+      repassePct: 30,
+      prazoDias: 30,
+    });
+    expect(conv.id).toBeTruthy();
+
+    const tit = await sendPro('titulo', {
+      tipo: 'Pagar',
+      parceiroNome: 'Distribuidora E2',
+      descricao: 'Boleto NF teste',
+      vencimento: '2026-12-31',
+      valorCentavos: 10000,
+    });
+    const baixa = await sendPro('baixarTitulo', {
+      titulo: tit.id,
+      valorCentavos: 4000,
+      meio: 'Pix',
+      motivo: 'Pagamento parcial 40 de 100',
+    });
+    expect(baixa.estado).toBe('Parcial');
+    expect(baixa.abertoCentavos).toBe(6000);
+
+    const lotMId = (await getStock()).lotes.find((l) => l.numero === 'LOTE-M')!.id;
+    await sendPro(
+      'sngpc',
+      {
+        lote: lotMId,
+        tipo: 'Saída Venda',
+        quantidade: 1,
+        numeroReceita: 'REC-344-001',
+        prescritorCrm: 'CRM-RN-1234',
+        compradorDocumento: '12345678901',
+        observacao: 'Dispensação controlada',
+      },
+      ph,
+    );
+    await sendPro('perda', {
+      endereco: endSalao.etiqueta,
+      lote: lotMId,
+      quantidade: 1,
+      categoria: 'Avaria',
+      motivo: 'Caixa danificada',
+    });
+    const enc = await sendPro('encomenda', {
+      clienteNome: 'Maria Teste',
+      telefone: '84999990000',
+      produto: prodHig,
+      quantidade: 2,
+      observacao: 'Encomenda urgente',
+    });
+    await sendPro('etapaEncomenda', { encomenda: enc.id, estado: 'Disponível' });
+
+    const proRes = await admin.get('/api/v1/' + gestaoProViewPath + '?lojaId=' + a);
+    expect(proRes.status()).toBe(200);
+    const pro: GestaoProView = await proRes.json();
+    expect(pro.convenios.some((c) => c.codigo === 'PBM1')).toBe(true);
+    expect(pro.titulos.some((t) => t.id === tit.id && t.estado === 'Parcial')).toBe(true);
+    expect(pro.sngpc.length).toBeGreaterThanOrEqual(1);
+    expect(pro.perdas.length).toBeGreaterThanOrEqual(1);
+    expect(pro.encomendas.some((e) => e.id === enc.id && e.estado === 'Disponível')).toBe(true);
+    expect(pro.dre.faturamentoLiquido).toBeGreaterThan(0);
   });
 
   for (const ctx of [op, ph]) await ctx.dispose();

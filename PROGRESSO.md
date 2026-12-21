@@ -62,8 +62,9 @@ Pendências para etapas seguintes. Integração real com TEF/Pix e emissão fisc
 - [x] Faltas de estoque (zerados, abaixo do mínimo, em trânsito, demandas perdidas e sugestão de compra)
 - [x] Curvas ABCDEFZ (classificação por faturamento acumulado A–F e sem giro Z)
 - [x] 4 executáveis Windows (`.exe`) via Electron em `executaveis/` (`NotzFarma-PDV.exe`, `NotzFarma-Estoque.exe`, `NotzFarma-Gestao.exe`, `NotzFarma-Admin.exe`), geráveis via `npm.cmd run desktop:build`
+- [x] Pacote Gestao Completo: atalhos de PDV (`F2`/`F6`/`F8`/`F10`), pré-venda/orçamento, troco automático, convênios/PBM/Farmácia Popular com repasse e título automático, impressão de cupom, consulta de estoque na rede, controle de validades (vencidos/30/60/90d) e perdas, SNGPC (livro de controlados Portaria 344), encomendas, Financeiro (Contas a Pagar/Receber com baixa parcial), promoções/custo/PMC, comissões por vendedor, DRE/margem e exportação CSV
 
-Implementação na migração `supabase/migrations/20261221210000_gestao_vendedores_transferencias_curva.sql`, backend em `lib/gestao-model.ts`, `lib/gestao-query.ts` e `lib/gestao-actions.ts`, telas em `app/Gestao.tsx` (com modos dedicados `?app=pdv|estoque|gestao|admin` em `app/Panel.tsx`) e empacotador Electron em `desktop/main.cjs` e `scripts/build-desktop.mjs`.
+Implementação nas migrações `supabase/migrations/20261221210000_gestao_vendedores_transferencias_curva.sql` e `supabase/migrations/20261221220000_gestao_completo.sql`, backend em `lib/gestao-*.ts` e `lib/gestao-pro-*.ts`, telas em `app/Gestao.tsx`, `app/GestaoPro.tsx`, `app/Pos.tsx` e `app/Panel.tsx`, e empacotador Electron em `desktop/main.cjs` e `scripts/build-desktop.mjs`.
 
 ## Verificações
 

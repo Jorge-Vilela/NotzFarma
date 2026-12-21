@@ -4,12 +4,14 @@ import {
   CircleAlert,
   ClipboardList,
   Plus,
+  Printer,
   ShoppingBag,
   Wallet,
   X,
 } from 'lucide-react';
 import type { View } from '@/lib/model';
 import { stockPath, type Stock } from '@/lib/stock-model';
+import { gestaoProViewPath, type GestaoProView } from '@/lib/gestao-pro-model';
 import {
   mayPos,
   posPaths,
@@ -59,11 +61,14 @@ export default function PosArea({
   const role = view.current.perfil;
   const [pos, setPos] = useState<PosView | null>(null);
   const [stock, setStock] = useState<Stock | null>(null);
+  const [convenios, setConvenios] = useState<GestaoProView['convenios']>([]);
   const [tab, setTab] = useState(0);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<string | null>(null);
   const [activeSale, setActiveSale] = useState<Sale | null>(null);
+  const [tipoOperacao, setTipoOperacao] = useState<'Venda' | 'Pré-venda'>('Venda');
+  const [convenioId, setConvenioId] = useState('');
 
   // Form states
   const [ean, setEan] = useState('');
@@ -108,11 +113,13 @@ export default function PosArea({
     Promise.all([
       api<PosView>(posViewPath + '?lojaId=' + lojaId),
       api<Stock>(stockPath + '?lojaId=' + lojaId),
+      api<GestaoProView>(gestaoProViewPath + '?lojaId=' + lojaId),
     ])
-      .then(([p, s]) => {
+      .then(([p, s, pr]) => {
         if (!alive) return;
         setPos(p);
         setStock(s);
+        setConvenios(pr.convenios || []);
         setError('');
       })
       .catch((e: unknown) => {
@@ -124,6 +131,47 @@ export default function PosArea({
       alive = false;
     };
   }, [lojaId, expire]);
+
+  // Atalhos de teclado estilo Gestao PDV (F2 Nova Venda, F8 Pré-venda, F6 Sangria, F10 Fechar Turno)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!pos || modal) return;
+      const open = pos.turnos.find((t) => t.estado === 'Aberto');
+      if (e.key === 'F2' && section === 'pdv' && open && pos.precos.length) {
+        e.preventDefault();
+        setTipoOperacao('Venda');
+        setConvenioId('');
+        setTurnoId(open.id);
+        setEan(pos.precos[0].ean);
+        setQuantidade('1');
+        setDesconto('0.00');
+        setModal('cesta');
+      } else if (e.key === 'F8' && section === 'pdv' && open && pos.precos.length) {
+        e.preventDefault();
+        setTipoOperacao('Pré-venda');
+        setConvenioId('');
+        setTurnoId(open.id);
+        setEan(pos.precos[0].ean);
+        setQuantidade('1');
+        setDesconto('0.00');
+        setModal('cesta');
+      } else if (e.key === 'F6' && open) {
+        e.preventDefault();
+        setTurnoId(open.id);
+        setTipoCaixa('Sangria');
+        setValor('10.00');
+        setMotivo('Sangria de caixa');
+        setModal('movimentoCaixa');
+      } else if (e.key === 'F10' && open) {
+        e.preventDefault();
+        setTurnoId(open.id);
+        setValor('100.00');
+        setModal('fecharTurno');
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pos, modal, section]);
 
   async function send(acao: PosAction, payload: Record<string, unknown>, msg?: string) {
     setBusy(true);
@@ -181,6 +229,8 @@ export default function PosArea({
       const chosenEan = ean || pos!.precos[0]?.ean || '';
       await send('cesta', {
         turno: defaultShift,
+        tipoOperacao,
+        ...(convenioId ? { convenioId } : {}),
         ...(vendedorCodigo.trim() ? { vendedorCodigo: vendedorCodigo.trim().toUpperCase() } : {}),
         descontoCentavos: Math.max(0, toCents(desconto || '0')),
         itens: [{ ean: chosenEan, quantidade: Number(quantidade) }],
@@ -267,20 +317,39 @@ export default function PosArea({
                 </button>
               )}
               {mayPos(role, 'cesta') && (
-                <button
-                  className="btn primary"
-                  disabled={!openShifts.length || !pos.precos.length}
-                  onClick={() => {
-                    setTurnoId(openShifts[0]?.id || '');
-                    setEan(pos.precos[0]?.ean || '');
-                    setQuantidade('1');
-                    setDesconto('0.00');
-                    setModal('cesta');
-                  }}
-                >
-                  <Plus />
-                  Nova venda
-                </button>
+                <>
+                  <button
+                    className="btn ghost"
+                    disabled={!openShifts.length || !pos.precos.length}
+                    onClick={() => {
+                      setTipoOperacao('Pré-venda');
+                      setConvenioId('');
+                      setTurnoId(openShifts[0]?.id || '');
+                      setEan(pos.precos[0]?.ean || '');
+                      setQuantidade('1');
+                      setDesconto('0.00');
+                      setModal('cesta');
+                    }}
+                  >
+                    Pré-venda (F8)
+                  </button>
+                  <button
+                    className="btn primary"
+                    disabled={!openShifts.length || !pos.precos.length}
+                    onClick={() => {
+                      setTipoOperacao('Venda');
+                      setConvenioId('');
+                      setTurnoId(openShifts[0]?.id || '');
+                      setEan(pos.precos[0]?.ean || '');
+                      setQuantidade('1');
+                      setDesconto('0.00');
+                      setModal('cesta');
+                    }}
+                  >
+                    <Plus />
+                    Nova venda (F2)
+                  </button>
+                </>
               )}
             </>
           )}
@@ -422,6 +491,10 @@ export default function PosArea({
                         <td>
                           <strong>{money(v.total_centavos)}</strong>
                           {v.desconto_centavos > 0 && <small>Desc. {money(v.desconto_centavos)}</small>}
+                          {(v.repasse_centavos ?? 0) > 0 && (
+                            <small>Repasse PBM: {money(v.repasse_centavos!)}</small>
+                          )}
+                          {(v.troco_centavos ?? 0) > 0 && <small>Troco: {money(v.troco_centavos!)}</small>}
                         </td>
                         <td>
                           <span className={'mark ' + (v.revisao_estado === 'Aprovada' ? 'good' : '')}>
@@ -497,6 +570,16 @@ export default function PosArea({
                                 }}
                               >
                                 Pagar
+                              </button>
+                            )}
+                            {v.estado === 'Concluída' && (
+                              <button
+                                className="btn ghost"
+                                title="Imprimir comprovante"
+                                onClick={() => window.print()}
+                              >
+                                <Printer size={15} />
+                                Cupom
                               </button>
                             )}
                             {v.estado === 'Pendente fiscal' && mayPos(role, 'consultarFiscal') && (
@@ -897,6 +980,29 @@ export default function PosArea({
                       required
                     />
                   </label>
+                  <label className="field">
+                    <span>Tipo de operação</span>
+                    <select
+                      value={tipoOperacao}
+                      onChange={(e) => setTipoOperacao(e.target.value as 'Venda' | 'Pré-venda')}
+                    >
+                      <option value="Venda">Venda direta (PDV)</option>
+                      <option value="Pré-venda">Pré-venda / Orçamento de balcão</option>
+                    </select>
+                  </label>
+                  {convenios.length > 0 && (
+                    <label className="field">
+                      <span>Convênio / PBM / Farmácia Popular (opcional)</span>
+                      <select value={convenioId} onChange={(e) => setConvenioId(e.target.value)}>
+                        <option value="">Sem convênio</option>
+                        {convenios.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nome} ({c.tipo} · Desc {c.desconto_pct}% / Repasse {c.repasse_pct}%)
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   <label className="field">
                     <span>Código do vendedor (opcional, ex.: V001)</span>
                     <input
