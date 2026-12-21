@@ -4,6 +4,7 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { Pool } from 'pg';
 import { structurePath, usersPath, type View } from '../lib/model';
 import { stockScenario } from './stock-scenario';
+import { posScenario } from './pos-scenario';
 
 process.loadEnvFile('.env.local');
 const org = randomUUID(),
@@ -86,6 +87,15 @@ test.afterAll(async () => {
   for (const table of [
     'idempotencia',
     'auditoria',
+    'atendimentos',
+    'demandas_perdidas',
+    'inventarios',
+    'devolucoes',
+    'reservas',
+    'vendas',
+    'movimentos_caixa',
+    'turnos',
+    'precos',
     'bloqueios',
     'ocorrencias',
     'movimentos',
@@ -113,6 +123,10 @@ test.afterAll(async () => {
 test('E1 · F03 a F14 em duas filiais e quatro perfis', async ({ page }) => {
   test.setTimeout(120000);
   await stockScenario({ admin, login, a, b, org, senha, page, userEmail });
+});
+test('E2 · F15 a F29 balcão, FEFO concorrente, revisão, caixa e inventário', async ({ page }) => {
+  test.setTimeout(120000);
+  await posScenario({ admin, login, a, org, senha, page, userEmail });
 });
 test('F01 · login inválido, sessão ausente, isolamento entre organizações e logout', async ({
   request: ctx,

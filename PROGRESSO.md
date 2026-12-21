@@ -37,13 +37,30 @@ Testes em `tests/stock-scenario.ts` (executados via `tests/base.spec.ts`). Cobre
 
 Pendências para etapas seguintes. Em F12, o bloqueio de lote após separação de venda só se completa na E2 com F18 e F20. A validade informada apenas com mês e ano é preservada e bloqueada até definição de regra de liberação. Integração real com SEFAZ, assinatura digital e envio externo de pedidos continuam fora do escopo local.
 
+## E2 · Entrega local em 21/12/2026
+
+- [x] F15 a F16 · Preços vigentes por filial e cesta de vendas com invalidação de desconto
+- [x] F17 a F19 · Reserva FEFO concorrente, separação por leitura e troca explícita de lote
+- [x] F23 a F24 · Revisão farmacêutica privativa com invalidação ao alterar apresentação/quantidade
+- [x] F20 e F26 · Pagamento multimodos, emissão fiscal simulada (autorizada/rejeitada/incerta) e baixa atômica
+- [x] F21, F22, F25, F27 a F29 · Turno por terminal, sangria/suprimento, fechamento, devolução segregada, inventário e demandas perdidas
+
+### Balcão, PDV, inventário e fechamento
+
+Implementação na migração `supabase/migrations/20261221200000_balcao_pdv_caixa.sql`, no backend em `lib/pos-model.ts`, `lib/pos-query.ts`, `lib/pos-actions.ts`, `lib/stock-query.ts` e `app/api/v1/[...path]/route.ts`, e na interface em `app/Pos.tsx` integrada ao menu lateral de `app/Panel.tsx`.
+
+As reservas travam posições em ordem estável (`FOR UPDATE`), priorizam FEFO e rejeitam reserva parcial (`permitirParcial: true`). A leitura divergente interrompe a separação e a troca explícita realoca na mesma transação. O bloqueio de lote após separação (complemento de F12) impede a conclusão da venda até liberação pelo `Farmacêutico`. O pagamento e a baixa de estoque/caixa ocorrem atomicamente com idempotência; rejeição fiscal move a venda para `Revisão` sem baixar estoque, envio incerto mantém `Pendente fiscal` até consulta de protocolo, e pagamento indefinido impede o fechamento do turno. Demandas perdidas são registradas em `POST /api/v1/balcao/demandas-perdidas` sem identificar paciente.
+
+Testes em `tests/pos-scenario.ts` (executados via `tests/base.spec.ts`). Comprovam disputa concorrente de estoque (9 vs 6 em 14 caixas de dois lotes A/B com FEFO), invalidação de desconto, bloqueio pós-separação (F12), prova de caixa (R$ 100 abertura + R$ 30 Pix + R$ 20 Dinheiro - R$ 10 sangria = R$ 110 espécie, R$ 30 Pix e R$ 50 vendas), revisão farmacêutica sem vazamento clínico para o caixa, fiscal incerto/rejeitado, devolução segregada, ajuste único de inventário, bloqueio de fechamento com pagamento indefinido e conferência das novas telas no navegador.
+
+Pendências para etapas seguintes. Integração real com TEF/Pix e emissão fiscal (NFC-e/SEFAZ) permanecem simuladas até a E5.
+
 ## Verificações
 
-A bateria passou nos **8 testes** de API e navegador (`npm.cmd test`), cobrindo E0 e E1. A análise estática (`npm.cmd run lint`), a verificação TypeScript (`npm.cmd run typecheck`) e a compilação de produção do Next.js (`npm.cmd run build`) também passaram. As instruções para repetir estão no README. As telas foram inspecionadas em 1440 × 900 e 390 × 844, e a demonstração da filial Centro validou 14 caixas em dois lotes (6 no salão e 8 na retaguarda) com reimportação idempotente.
+A bateria passou nos **9 testes** de API e navegador (`npm.cmd test`), cobrindo E0, E1 e E2. A análise estática (`npm.cmd run lint`), a verificação TypeScript (`npm.cmd run typecheck`) e a compilação de produção do Next.js (`npm.cmd run build`) também passaram.
 
 ## Próximas entregas
 
-- [ ] E2 · F15 a F29 · Balcão, PDV, inventário e fechamento
 - [ ] E3 · F30 a F37 · Reposição, encomendas e rede
 - [ ] E4 · F38 a F43 · Compras, preços e benefícios
 - [ ] E5 · F44 a F48 · Fiscal, financeiro e sanitário

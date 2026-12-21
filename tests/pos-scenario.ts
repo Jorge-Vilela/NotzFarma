@@ -1,0 +1,579 @@
+import { type APIRequestContext, expect, test, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { paths, stockPath, ledgerPath, type Stock, type Ledger } from '../lib/stock-model';
+import { posPaths, posViewPath, type PosView, type ShiftClosing } from '../lib/pos-model';
+import { structurePath, usersPath } from '../lib/model';
+
+type Inputs = {
+  admin: APIRequestContext;
+  login: (email: string) => Promise<APIRequestContext>;
+  a: string;
+  org: string;
+  senha: string;
+  page: Page;
+  userEmail: string;
+};
+
+function futureDate(days: number) {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export async function posScenario({ admin, login, a, org, senha, page, userEmail }: Inputs) {
+  const ean = '7894900011517';
+  const medEan = '7891000100103';
+  const emit = '33333333000191';
+
+  const sendStock = async (
+    data: { acao: string; [field: string]: unknown },
+    ctx = admin,
+    expected = 200,
+    key: string = randomUUID(),
+  ) => {
+    const route =
+      data.acao === 'usuario'
+        ? usersPath
+        : data.acao === 'deposito'
+          ? structurePath
+          : '/api/v1/' + paths[data.acao as keyof typeof paths];
+    const res = await ctx.post(route + '?lojaId=' + a, { data, headers: { 'Idempotency-Key': key } });
+    const body = await res.json();
+    expect(res.status(), 'stock:' + data.acao + ' ' + JSON.stringify(body)).toBe(expected);
+    return body as { id: string; etiqueta: string };
+  };
+
+  const sendPos = async (
+    data: { acao: keyof typeof posPaths; [field: string]: unknown },
+    ctx = admin,
+    expected = 200,
+    key: string = randomUUID(),
+  ) => {
+    const route = '/api/v1/' + posPaths[data.acao];
+    const res = await ctx.post(route + '?lojaId=' + a, { data, headers: { 'Idempotency-Key': key } });
+    const body = await res.json();
+    expect(res.status(), 'pos:' + data.acao + ' ' + JSON.stringify(body)).toBe(expected);
+    return body as Record<string, unknown>;
+  };
+
+  const getStock = async (ctx = admin): Promise<Stock> => {
+    const res = await ctx.get('/api/v1/' + stockPath + '?lojaId=' + a);
+    expect(res.status()).toBe(200);
+    return res.json();
+  };
+
+  const getPos = async (ctx = admin): Promise<PosView> => {
+    const res = await ctx.get('/api/v1/' + posViewPath + '?lojaId=' + a);
+    expect(res.status()).toBe(200);
+    return res.json();
+  };
+
+  const getLedger = async (filter = ''): Promise<Ledger> =>
+    (await admin.get('/api/v1/' + ledgerPath + '?lojaId=' + a + filter)).json();
+
+  // Criar contas dedicadas para E2 (operador de balcão e farmacêutico).
+  const opEmail = 'pdv-op-' + org.slice(0, 8) + '@teste.test';
+  const phEmail = 'pdv-ph-' + org.slice(0, 8) + '@teste.test';
+  await sendStock({ acao: 'usuario', nome: 'Caixa E2', email: opEmail, senha, perfil: 'Operador', fim: null });
+  await sendStock({
+    acao: 'usuario',
+    nome: 'Farmacêutico E2',
+    email: phEmail,
+    senha,
+    perfil: 'Farmacêutico',
+    fim: null,
+  });
+  const op = await login(opEmail);
+  const ph = await login(phEmail);
+
+  // Preparar depósitos, endereços, produto HIG (14 caixas em 2 lotes: 6 A venc 40d, 8 B venc 90d) e 1 medicamento controlado.
+  const { id: depRec } = await sendStock({
+    acao: 'deposito',
+    nome: 'Recebimento E2',
+    codigo: 'RCE2',
+    tipo: 'Recebimento',
+  });
+  const { id: depSalao } = await sendStock({
+    acao: 'deposito',
+    nome: 'Salão E2',
+    codigo: 'SLE2',
+    tipo: 'Salão de vendas',
+  });
+  const addrBase = { zona: 'P', rua: '1', predio: '1', nivel: '1', posicao: '1', capacidade: 500, minimo: 15, maximo: 25 };
+  const endRec = await sendStock({ acao: 'endereco', deposito: depRec, ...addrBase });
+  const endSalao = await sendStock({ acao: 'endereco', deposito: depSalao, ...addrBase });
+
+  const { id: prodHig } = await sendStock({
+    acao: 'produto',
+    sku: 'E2HIG1',
+    descricao: 'Vitamina E2',
+    fabricante: 'Lab E2',
+    categoria: 'Higiene',
+    unidade: 'UN',
+    exigeLote: true,
+    ean,
+    embalagem: 'CX',
+    fator: 1,
+  });
+  const { id: prodMed } = await sendStock({
+    acao: 'produto',
+    sku: 'E2MED1',
+    descricao: 'Antibiótico E2',
+    fabricante: 'Lab E2',
+    categoria: 'Medicamento',
+    unidade: 'UN',
+    exigeLote: true,
+    ean: medEan,
+    embalagem: 'CX',
+    fator: 1,
+  });
+  await sendStock(
+    {
+      acao: 'ficha',
+      produto: prodMed,
+      principio: 'Amoxicilina Teste',
+      concentracao: '500mg',
+      forma: 'Cápsula',
+      apresentacao: 'Caixa',
+      via: 'Oral',
+      receita: 'Retida',
+      conservacao: 'Ambiente',
+      minimo: 15,
+      maximo: 25,
+      liberado: true,
+    },
+    ph,
+  );
+
+  const { id: forn } = await sendStock({
+    acao: 'parceiro',
+    tipo: 'Fornecedor',
+    codigo: 'F-E2',
+    documento: emit,
+    nome: 'Distribuidora E2',
+    cidade: 'Natal',
+    endereco: 'Av E2',
+    prazo: 15,
+  });
+  const cnpj = (await getStock()).cnpj || '22222222000191';
+  if (!(await getStock()).cnpj) await sendStock({ acao: 'destinatario', cnpj });
+
+  const { id: compra } = await sendStock({
+    acao: 'compra',
+    fornecedor: forn,
+    itens: [
+      { ean, quantidade: 14, preco: '10.00' },
+      { ean: medEan, quantidade: 5, preco: '20.00' },
+    ],
+    prazo: 15,
+    prevista: '2030-01-01',
+  });
+  await sendStock({ acao: 'pedido', id: compra, versao: 1, etapa: 'Aprovar' });
+  await sendStock({ acao: 'pedido', id: compra, versao: 2, etapa: 'Enviar' });
+
+  const xml =
+    '<NFe><infNFe Id="NFe352610' +
+    emit +
+    '000000000000000000000901"><emit><CNPJ>' +
+    emit +
+    '</CNPJ></emit><dest><CNPJ>' +
+    cnpj +
+    '</CNPJ></dest>' +
+    `<det><prod><cEAN>${ean}</cEAN><uCom>CX</uCom><qCom>14.0000</qCom><vUnCom>10.00</vUnCom></prod></det>` +
+    `<det><prod><cEAN>${medEan}</cEAN><uCom>CX</uCom><qCom>5.0000</qCom><vUnCom>20.00</vUnCom></prod></det>` +
+    '</infNFe></NFe>';
+  const { id: entrada } = await sendStock({ acao: 'xml', compra, deposito: depRec, xml });
+  const val40 = futureDate(40);
+  const val90 = futureDate(90);
+  const { id: rodada } = await sendStock(
+    {
+      acao: 'contar',
+      entrada,
+      endereco: endRec.etiqueta,
+      itens: [
+        { ean, lote: 'LOTE-A', validade: val40, quantidade: 6 },
+        { ean, lote: 'LOTE-B', validade: val90, quantidade: 8 },
+        { ean: medEan, lote: 'LOTE-M', validade: val90, quantidade: 5 },
+      ],
+    },
+    op,
+  );
+  await sendStock({ acao: 'aceitar', entrada, rodada, quantidades: [6, 8, 5], motivo: 'Entrada E2' });
+  const afterAccept = await getStock();
+  for (const t of afterAccept.tarefas.filter((x) => ['LOTE-A', 'LOTE-B', 'LOTE-M'].includes(x.numero))) {
+    await sendStock(
+      {
+        acao: 'guardar',
+        tarefa: t.id,
+        origem: endRec.etiqueta,
+        destino: endSalao.etiqueta,
+        ean: t.ean,
+        lote: t.numero,
+        quantidade: t.pendente,
+      },
+      op,
+    );
+  }
+
+  // 1. Turno único por terminal, preço vigente e invalidação de desconto
+  const turno1 = (await sendPos({ acao: 'abrirTurno', terminal: 'CX-E2-1', aberturaCentavos: 10000 }, op)).id as string;
+  await sendPos({ acao: 'abrirTurno', terminal: 'CX-E2-1', aberturaCentavos: 5000 }, op, 409);
+
+  // Sem preço vigente -> 422
+  await sendPos({ acao: 'cesta', turno: turno1, itens: [{ ean, quantidade: 1 }] }, op, 422);
+
+  // Definir preços: Vitamina E2 = R$ 10,00 (1000 centavos), Antibiótico E2 = R$ 25,00 (2500 centavos)
+  await sendPos({ acao: 'preco', ean, valorCentavos: 1000 });
+  await sendPos({ acao: 'preco', ean: medEan, valorCentavos: 2500 });
+
+  // Cesta com desconto e invalidação ao mudar quantidade
+  const cestaDesc = await sendPos(
+    { acao: 'cesta', turno: turno1, descontoCentavos: 100, itens: [{ ean, quantidade: 2 }] },
+    admin,
+  );
+  expect(cestaDesc.descontoCentavos).toBe(100);
+  const cestaEdit = await sendPos(
+    {
+      acao: 'cesta',
+      id: cestaDesc.id,
+      versao: 1,
+      turno: turno1,
+      descontoCentavos: 100,
+      itens: [{ ean, quantidade: 3 }],
+    },
+    admin,
+  );
+  expect(cestaEdit.descontoInvalidado).toBe(true);
+  expect(cestaEdit.descontoCentavos).toBe(0);
+  await sendPos({ acao: 'cancelarVenda', venda: cestaDesc.id, versao: 2, motivo: 'Teste desconto' }, admin);
+
+  // 2. Prova de estoque em duas sessões (FEFO 6 A + 8 B = 14; disputa 9 vs 6; reserva parcial rejeitada; F12 pós-separação)
+  await test.step('Prova FEFO concorrente (9 vs 6) + separação + F12 bloqueio pós-separação', async () => {
+    const v1 = (await sendPos({ acao: 'cesta', turno: turno1, itens: [{ ean, quantidade: 9 }] }, op)).id as string;
+    const v2 = (await sendPos({ acao: 'cesta', turno: turno1, itens: [{ ean, quantidade: 6 }] }, op)).id as string;
+
+    // Ajuste 04: permitirParcial=true rejeitado
+    await sendPos({ acao: 'reservar', venda: v1, versao: 1, permitirParcial: true }, op, 422);
+
+    // Disputa simultânea (Promise.all): exatamente uma vence e a outra recebe 422!
+    const [r1, r2] = await Promise.all([
+      op.post('/api/v1/' + posPaths.reservar + '?lojaId=' + a, {
+        data: { acao: 'reservar', venda: v1, versao: 1 },
+        headers: { 'Idempotency-Key': randomUUID() },
+      }),
+      admin.post('/api/v1/' + posPaths.reservar + '?lojaId=' + a, {
+        data: { acao: 'reservar', venda: v2, versao: 1 },
+        headers: { 'Idempotency-Key': randomUUID() },
+      }),
+    ]);
+    const statuses = [r1.status(), r2.status()].sort();
+    expect(statuses).toEqual([200, 422]);
+
+    const winnerId = r1.status() === 200 ? v1 : v2;
+    const loserId = r1.status() === 200 ? v2 : v1;
+    await sendPos({ acao: 'cancelarVenda', venda: winnerId, versao: 2, motivo: 'Reiniciar sequência determinística' });
+    await sendPos({ acao: 'cancelarVenda', venda: loserId, versao: 1, motivo: 'Reiniciar sequência determinística' });
+
+    // Sequência determinística do plano: Caixa 1 reserva 9 (6 A + 3 B) -> sobram 5; Caixa 2 pede 6 -> 422
+    const c1 = (await sendPos({ acao: 'cesta', turno: turno1, itens: [{ ean, quantidade: 9 }] }, op)).id as string;
+    const c2 = (await sendPos({ acao: 'cesta', turno: turno1, itens: [{ ean, quantidade: 6 }] }, op)).id as string;
+
+    const resv1 = await sendPos({ acao: 'reservar', venda: c1, versao: 1 }, op);
+    expect(resv1.alocacoes).toEqual([
+      { lote: 'LOTE-A', quantidade: 6 },
+      { lote: 'LOTE-B', quantidade: 3 },
+    ]);
+    // Caixa 2 tenta reservar 6 -> recusado sem reter saldo
+    await sendPos({ acao: 'reservar', venda: c2, versao: 1 }, op, 422);
+    const midStock = (await getStock()).saldos.filter((s) => s.sku === 'E2HIG1');
+    expect(midStock.reduce((s, x) => s + x.fisico, 0)).toBe(14);
+    expect(midStock.reduce((s, x) => s + x.disponivel, 0)).toBe(5);
+
+    // Separação: leitura de lote errado interrompe (422)
+    await sendPos(
+      {
+        acao: 'separar',
+        venda: c1,
+        versao: 2,
+        leituras: [
+          { endereco: endSalao.etiqueta, ean, lote: 'LOTE-B', quantidade: 6 },
+          { endereco: endSalao.etiqueta, ean, lote: 'LOTE-B', quantidade: 3 },
+        ],
+      },
+      op,
+      422,
+    );
+    // Leitura correta conclui separação
+    await sendPos(
+      {
+        acao: 'separar',
+        venda: c1,
+        versao: 2,
+        leituras: [
+          { endereco: endSalao.etiqueta, ean, lote: 'LOTE-A', quantidade: 6 },
+          { endereco: endSalao.etiqueta, ean, lote: 'LOTE-B', quantidade: 3 },
+        ],
+      },
+      op,
+    );
+
+    // F12: bloquear LOTE-A após separação impede conclusão da venda!
+    const lotA = (await getStock()).lotes.find((l) => l.numero === 'LOTE-A')!;
+    const { id: bloqId } = await sendStock({
+      acao: 'bloquear',
+      lote: lotA.id,
+      motivo: 'Bloqueio pós-separação F12',
+      evidencia: 'Teste E2',
+    });
+    await sendPos(
+      { acao: 'pagar', venda: c1, versao: 3, pagamentos: [{ meio: 'Pix', valorCentavos: 9000 }] },
+      op,
+      422,
+    );
+    // Farmacêutico libera bloqueio -> venda conclui com idempotência (repetição mantém 1 baixa -> 5 físicos)
+    await sendStock({ acao: 'liberar', bloqueio: bloqId, motivo: 'Liberado após análise' }, ph);
+    const payKey = randomUUID();
+    await sendPos(
+      { acao: 'pagar', venda: c1, versao: 3, pagamentos: [{ meio: 'Pix', valorCentavos: 9000 }] },
+      op,
+      200,
+      payKey,
+    );
+    await sendPos(
+      { acao: 'pagar', venda: c1, versao: 3, pagamentos: [{ meio: 'Pix', valorCentavos: 9000 }] },
+      op,
+      200,
+      payKey,
+    );
+    const finalStock = (await getStock()).saldos.filter((s) => s.sku === 'E2HIG1');
+    expect(finalStock.reduce((s, x) => s + x.fisico, 0)).toBe(5);
+    expect(finalStock.reduce((s, x) => s + x.disponivel, 0)).toBe(5);
+    await sendPos({ acao: 'cancelarVenda', venda: c2, versao: 1, motivo: 'Encerrar cesta recusada' });
+  });
+
+  // 3. Prova de caixa do plano: Abrir R$ 100, vender R$ 50 (R$ 30 Pix + R$ 20 Dinheiro), repetir confirmação, sangrar R$ 10 -> R$ 110 espécie, R$ 30 Pix, R$ 50 vendas!
+  await test.step('Prova de caixa (R$ 100 abertura + R$ 30 Pix + R$ 20 Dinheiro - R$ 10 sangria = R$ 110 espécie)', async () => {
+    const turnoCaixa = (
+      await sendPos({ acao: 'abrirTurno', terminal: 'CX-PROVA', aberturaCentavos: 10000 }, op)
+    ).id as string;
+    const v50 = (
+      await sendPos({ acao: 'cesta', turno: turnoCaixa, itens: [{ ean, quantidade: 5 }] }, op)
+    ).id as string;
+    await sendPos({ acao: 'reservar', venda: v50, versao: 1 }, op);
+    const key50 = randomUUID();
+    await sendPos(
+      {
+        acao: 'pagar',
+        venda: v50,
+        versao: 2,
+        pagamentos: [
+          { meio: 'Pix', valorCentavos: 3000 },
+          { meio: 'Dinheiro', valorCentavos: 2000 },
+        ],
+      },
+      op,
+      200,
+      key50,
+    );
+    // Repetir confirmação -> 1 única baixa e 1 lançamento no caixa
+    await sendPos(
+      {
+        acao: 'pagar',
+        venda: v50,
+        versao: 2,
+        pagamentos: [
+          { meio: 'Pix', valorCentavos: 3000 },
+          { meio: 'Dinheiro', valorCentavos: 2000 },
+        ],
+      },
+      op,
+      200,
+      key50,
+    );
+    await sendPos(
+      { acao: 'movimentoCaixa', turno: turnoCaixa, tipo: 'Sangria', valorCentavos: 1000, motivo: 'Sangria prova' },
+      op,
+    );
+    const closeRes = await sendPos(
+      { acao: 'fecharTurno', turno: turnoCaixa, contadoEspecieCentavos: 11000 },
+      op,
+    );
+    const fech = closeRes.fechamento as ShiftClosing;
+    expect(fech.especieEsperado).toBe(11000);
+    expect(fech.pixTotal).toBe(3000);
+    expect(fech.vendasTotal).toBe(5000);
+    expect(fech.diferencaEspecie).toBe(0);
+  });
+
+  // 4. Revisão farmacêutica (F23/F24), fiscal rejeitado, fiscal incerto + consulta de protocolo, devolução segregada (F21), inventário (F22) e demanda perdida (Ajuste 06)
+  await test.step('Revisão farmacêutica, fiscal incerto/rejeitado, devolução, inventário e demanda perdida', async () => {
+    const vMed = (
+      await sendPos({ acao: 'cesta', turno: turno1, itens: [{ ean: medEan, quantidade: 2 }] }, op)
+    ).id as string;
+    await sendPos({ acao: 'reservar', venda: vMed, versao: 1 }, op);
+    // Pagar sem revisão farmacêutica -> 422
+    await sendPos(
+      { acao: 'pagar', venda: vMed, versao: 2, pagamentos: [{ meio: 'Pix', valorCentavos: 5000 }] },
+      op,
+      422,
+    );
+    // Operador tentando revisar -> 403
+    await sendPos(
+      { acao: 'revisarVenda', venda: vMed, versao: 2, decisao: 'Aprovar', motivo: 'Tentativa indevida' },
+      op,
+      403,
+    );
+    // Farmacêutico aprova
+    await sendPos(
+      { acao: 'revisarVenda', venda: vMed, versao: 2, decisao: 'Aprovar', motivo: 'Receita conferida OK' },
+      ph,
+    );
+    // Operador recebe apenas situação (sem revisao_motivo)
+    const opView = await getPos(op);
+    const opSale = opView.vendas.find((v) => v.id === vMed)!;
+    expect(opSale.revisao_estado).toBe('Aprovada');
+    expect(opSale.revisao_motivo).toBeNull();
+
+    // Simular envio fiscal incerto -> Pendente fiscal -> consultar protocolo conclui uma única vez!
+    const inc = await sendPos(
+      {
+        acao: 'pagar',
+        venda: vMed,
+        versao: 3,
+        pagamentos: [{ meio: 'Pix', valorCentavos: 5000 }],
+        simuladoFiscal: 'incerto',
+      },
+      op,
+    );
+    expect(inc.estado).toBe('Pendente fiscal');
+    const conf = await sendPos(
+      { acao: 'consultarFiscal', venda: vMed, versao: 4, simuladoResultado: 'aprovar' },
+      op,
+    );
+    expect(conf.estado).toBe('Concluída');
+    // Tentar consultar de novo -> 409
+    await sendPos({ acao: 'consultarFiscal', venda: vMed, versao: 5 }, op, 409);
+
+    // Simular fiscal rejeitado -> Revisão sem baixar estoque
+    const vRej = (
+      await sendPos({ acao: 'cesta', turno: turno1, itens: [{ ean: medEan, quantidade: 1 }] }, op)
+    ).id as string;
+    await sendPos({ acao: 'reservar', venda: vRej, versao: 1 }, op);
+    await sendPos(
+      { acao: 'revisarVenda', venda: vRej, versao: 2, decisao: 'Aprovar', motivo: 'Receita OK' },
+      ph,
+    );
+    const rej = await sendPos(
+      {
+        acao: 'pagar',
+        venda: vRej,
+        versao: 3,
+        pagamentos: [{ meio: 'Pix', valorCentavos: 2500 }],
+        simuladoFiscal: 'rejeitar',
+      },
+      op,
+    );
+    expect(rej.estado).toBe('Revisão');
+    await sendPos({ acao: 'cancelarVenda', venda: vRej, versao: 4, motivo: 'Cancelar após rejeição fiscal' });
+
+    // Devolução segregada (F21): endereço de venda recusado (422), recebimento aceito
+    const lotM = (await getStock()).lotes.find((l) => l.numero === 'LOTE-M')!;
+    await sendPos(
+      {
+        acao: 'devolver',
+        venda: vMed,
+        turno: turno1,
+        lote: lotM.id,
+        destino: endSalao.etiqueta,
+        quantidade: 1,
+        meioEstorno: 'Pix',
+        motivo: 'Embalagem avariada',
+      },
+      op,
+      422,
+    );
+    await sendPos(
+      {
+        acao: 'devolver',
+        venda: vMed,
+        turno: turno1,
+        lote: lotM.id,
+        destino: endRec.etiqueta,
+        quantidade: 1,
+        meioEstorno: 'Pix',
+        motivo: 'Devolução segregada',
+      },
+      op,
+    );
+
+    // Inventário (F22): contar e aprovar ajuste uma única vez
+    const inv = await sendPos(
+      {
+        acao: 'contarInventario',
+        endereco: endSalao.etiqueta,
+        lote: lotM.id,
+        contado: 4,
+        motivo: 'Contagem cíclica E2',
+      },
+      op,
+    );
+    await sendPos(
+      { acao: 'aprovarInventario', inventario: inv.id, aprovar: true, motivo: 'Ajuste aprovado' },
+      admin,
+    );
+    await sendPos(
+      { acao: 'aprovarInventario', inventario: inv.id, aprovar: true, motivo: 'Repetição bloqueada' },
+      admin,
+      409,
+    );
+
+    // Demanda perdida (Ajuste 06) + atendimento
+    await sendPos(
+      { acao: 'demandaPerdida', turno: turno1, produto: prodHig, quantidade: 3, motivo: 'Sem estoque na loja' },
+      op,
+    );
+    const ticket = await sendPos({ acao: 'atendimento', turno: turno1, etapa: 'Emitir', senha: 'A001' }, op);
+    await sendPos({ acao: 'atendimento', id: ticket.id, etapa: 'IniciarCaixa' }, op);
+    await sendPos({ acao: 'atendimento', id: ticket.id, etapa: 'Concluir' }, op);
+
+    // Pagamento indefinido impede fechamento definitivo do turno!
+    const vInd = (
+      await sendPos({ acao: 'cesta', turno: turno1, itens: [{ ean: medEan, quantidade: 1 }] }, op)
+    ).id as string;
+    await sendPos({ acao: 'reservar', venda: vInd, versao: 1 }, op);
+    await sendPos(
+      { acao: 'revisarVenda', venda: vInd, versao: 2, decisao: 'Aprovar', motivo: 'Receita OK' },
+      ph,
+    );
+    await sendPos(
+      {
+        acao: 'pagar',
+        venda: vInd,
+        versao: 3,
+        pagamentos: [{ meio: 'Pix', valorCentavos: 2500, status: 'Indefinido' }],
+      },
+      op,
+    );
+    await sendPos({ acao: 'fecharTurno', turno: turno1, contadoEspecieCentavos: 10000 }, op, 422);
+
+    // Verificar extrato refletindo saídas de venda e devolução/ajuste
+    const led = await getLedger('&lote=LOTE-M');
+    expect(led.final).toBe(5);
+  });
+
+  for (const ctx of [op, ph]) await ctx.dispose();
+
+  // 5. Conferência no navegador
+  await page.goto('/');
+  await page.locator('#email').fill(userEmail);
+  await page.locator('#senha').fill(senha);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
+  await page.getByRole('button', { name: 'Balcão e PDV', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Balcão e PDV' })).toBeVisible();
+  await expect(page.getByText('Vitamina E2').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Caixa e turnos', exact: true }).click();
+  await expect(page.getByText('CX-PROVA')).toBeVisible();
+  await page.getByRole('button', { name: 'Inventário e devoluções', exact: true }).click();
+  await expect(page.getByText('LOTE-M').first()).toBeVisible();
+}
