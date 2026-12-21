@@ -468,9 +468,116 @@ export default function Panel({
   };
   const activeDepots = depots.filter((d) => d.ativo);
   const totalMembers = members.filter((m) => m.ativo && !m.expirado).length;
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const isDesktop = mode !== 'all';
+  const isPdvApp = mode === 'pdv';
+  const openTarget = (target: { page?: Page; stock?: Section; pos?: PosSection; gestao?: GestaoSection; pro?: GestaoProSection }) => {
+    setOpenMenu(null);
+    setSection(target.stock ?? null);
+    setPosSection(target.pos ?? null);
+    setGestaoSection(target.gestao ?? null);
+    setProSection(target.pro ?? null);
+    setPage(target.page ?? 'painel');
+    setSearch('');
+    setSidebar(false);
+    setDropdown(false);
+    window.scrollTo({ top: 0 });
+  };
+  const gestaoMenus: {
+    label: string;
+    items: { label: string; run: () => void; show?: boolean }[];
+  }[] = [
+    {
+      label: 'Cadastros',
+      items: [
+        { label: 'Produtos e Embalagens (EAN)', run: () => openTarget({ stock: 'produtos' }) },
+        { label: 'Clientes e Fornecedores', run: () => openTarget({ stock: 'parceiros' }), show: canManage },
+        { label: 'Convênios / PBM / Farmácia Popular', run: () => openTarget({ pro: 'convenios' }) },
+        { label: 'Empresas', run: () => openTarget({ page: 'empresa' }) },
+        { label: 'Filiais', run: () => openTarget({ page: 'filial' }) },
+        { label: 'Depósitos', run: () => openTarget({ page: 'deposito' }) },
+        { label: 'Endereços do Depósito', run: () => openTarget({ stock: 'mapa' }) },
+        { label: 'Usuários e Permissões', run: () => openTarget({ page: 'acesso' }), show: isAdmin },
+        { label: 'Códigos de Vendedor', run: () => openTarget({ gestao: 'vendedores' }) },
+      ],
+    },
+    {
+      label: 'Movimentações',
+      items: [
+        { label: 'Frente de Caixa / PDV (F2)', run: () => openTarget({ pos: 'pdv' }) },
+        { label: 'Caixa e Turnos (Sangria/Fechamento)', run: () => openTarget({ pos: 'caixa' }) },
+        { label: 'Entrada de Notas (Importar XML)', run: () => openTarget({ stock: 'receber' }) },
+        { label: 'Pedidos de Compra', run: () => openTarget({ stock: 'compras' }), show: canManage },
+        { label: 'Transferências entre Filiais/Depósitos', run: () => openTarget({ gestao: 'transferencias' }) },
+        { label: 'Balanço / Inventário e Devoluções', run: () => openTarget({ pos: 'inventario' }) },
+        { label: 'Encomendas de Clientes', run: () => openTarget({ pro: 'encomendas' }) },
+      ],
+    },
+    {
+      label: 'Estoque',
+      items: [
+        { label: 'Estoque por Lote e Extrato (Kardex)', run: () => openTarget({ stock: 'saldos' }) },
+        { label: 'Faltas de Estoque (Ponto de Pedido)', run: () => openTarget({ gestao: 'faltas' }) },
+        { label: 'Controle de Validades e Perdas', run: () => openTarget({ pro: 'validades' }) },
+        { label: 'Consulta Estoque na Rede', run: () => openTarget({ pro: 'rede' }) },
+        { label: 'SNGPC (Livro de Controlados)', run: () => openTarget({ pro: 'sngpc' }) },
+        { label: 'Qualidade, Temperatura e Bloqueios', run: () => openTarget({ stock: 'qualidade' }) },
+      ],
+    },
+    {
+      label: 'Financeiro',
+      items: [
+        { label: 'Contas a Pagar e a Receber', run: () => openTarget({ pro: 'financeiro' }) },
+        { label: 'DRE, Margem, Promoções e Comissões', run: () => openTarget({ pro: 'dre' }) },
+        { label: 'Convênios e Repasses PBM', run: () => openTarget({ pro: 'convenios' }) },
+      ],
+    },
+    {
+      label: 'Relatórios',
+      items: [
+        { label: 'Vendas Gerais e por Código de Vendedor', run: () => openTarget({ gestao: 'vendas' }) },
+        { label: 'Curvas ABCDEFZ (Giro / Sem Giro)', run: () => openTarget({ gestao: 'curva' }) },
+        { label: 'Faltas e Demandas Perdidas', run: () => openTarget({ gestao: 'faltas' }) },
+        { label: 'Histórico / Auditoria da Filial', run: () => openTarget({ page: 'historico' }) },
+      ],
+    },
+    {
+      label: 'Sistema',
+      items: [
+        { label: 'Visão Geral da Filial', run: () => openTarget({ page: 'painel' }) },
+        { label: 'Atualizar Dados', run: () => { setOpenMenu(null); void update(); } },
+        { label: 'Sair da Conta', run: () => { setOpenMenu(null); void logout(); } },
+      ],
+    },
+  ];
+  const quickToolbar = isPdvApp
+    ? [
+        { label: 'PDV / Vendas', active: posSection === 'pdv', run: () => openTarget({ pos: 'pdv' }) },
+        { label: 'Caixa / Turnos', active: posSection === 'caixa', run: () => openTarget({ pos: 'caixa' }) },
+        { label: 'Estoque na Rede', active: proSection === 'rede', run: () => openTarget({ pro: 'rede' }) },
+        { label: 'Encomendas', active: proSection === 'encomendas', run: () => openTarget({ pro: 'encomendas' }) },
+        { label: 'Devoluções', active: posSection === 'inventario', run: () => openTarget({ pos: 'inventario' }) },
+      ]
+    : [
+        { label: 'PDV', active: posSection === 'pdv', run: () => openTarget({ pos: 'pdv' }) },
+        { label: 'Notas XML', active: section === 'receber', run: () => openTarget({ stock: 'receber' }) },
+        { label: 'Estoque', active: section === 'saldos', run: () => openTarget({ stock: 'saldos' }) },
+        { label: 'Transferências', active: gestaoSection === 'transferencias', run: () => openTarget({ gestao: 'transferencias' }) },
+        { label: 'Faltas', active: gestaoSection === 'faltas', run: () => openTarget({ gestao: 'faltas' }) },
+        { label: 'Balanço', active: posSection === 'inventario', run: () => openTarget({ pos: 'inventario' }) },
+        { label: 'Vendas / Vendedor', active: gestaoSection === 'vendas', run: () => openTarget({ gestao: 'vendas' }) },
+        { label: 'Curvas ABCDEFZ', active: gestaoSection === 'curva', run: () => openTarget({ gestao: 'curva' }) },
+        { label: 'Validades', active: proSection === 'validades', run: () => openTarget({ pro: 'validades' }) },
+        { label: 'SNGPC', active: proSection === 'sngpc', run: () => openTarget({ pro: 'sngpc' }) },
+        { label: 'Financeiro', active: proSection === 'financeiro', run: () => openTarget({ pro: 'financeiro' }) },
+        { label: 'DRE / Comissões', active: proSection === 'dre', run: () => openTarget({ pro: 'dre' }) },
+      ];
   return (
-    <div className="workspace">
-      {sidebar && <button className="shade" aria-label="Fechar menu" onClick={() => setSidebar(false)} />}
+    <div className={'workspace' + (isDesktop ? ' desktop-erp' : '')}>
+      {!isDesktop && sidebar && (
+        <button className="shade" aria-label="Fechar menu" onClick={() => setSidebar(false)} />
+      )}
+      {!isDesktop && (
       <aside className={sidebar ? 'side show' : 'side'}>
         <Logo />
         <nav aria-label="Navegação principal">
@@ -592,7 +699,59 @@ export default function Panel({
           </button>
         </div>
       </aside>
+      )}
       <div className="panel">
+        {isDesktop && (
+          <div className="inf-menubar" onMouseLeave={() => setOpenMenu(null)}>
+            <div className="inf-menus">
+              {!isPdvApp &&
+                gestaoMenus.map((m) => (
+                  <div key={m.label} className="inf-menu-item">
+                    <button
+                      type="button"
+                      className={openMenu === m.label ? 'open' : ''}
+                      onClick={() => setOpenMenu(openMenu === m.label ? null : m.label)}
+                      onMouseEnter={() => {
+                        if (openMenu) setOpenMenu(m.label);
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                    {openMenu === m.label && (
+                      <div className="inf-menu-drop">
+                        {m.items
+                          .filter((it) => it.show !== false)
+                          .map((it) => (
+                            <button key={it.label} type="button" onClick={it.run}>
+                              {it.label}
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              {isPdvApp && (
+                <div className="inf-menu-item">
+                  <button type="button" onClick={logout}>
+                    Sair / Trocar Operador
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="inf-toolbar">
+              {quickToolbar.map((b) => (
+                <button
+                  key={b.label}
+                  type="button"
+                  className={b.active ? 'on' : ''}
+                  onClick={b.run}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <header className="top">
           <button className="mobile-menu icon-btn" aria-label="Abrir menu" onClick={() => setSidebar(true)}>
             <Menu />

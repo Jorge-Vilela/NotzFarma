@@ -494,6 +494,122 @@ body {
   justify-content: space-between;
 }
 
+/* ---------- MODO DESKTOP ERP GESTAO (MENU SUPERIOR + TOOLBAR + TELA CHEIA) ---------- */
+.workspace.desktop-erp {
+  display: block !important;
+}
+
+.workspace.desktop-erp .panel {
+  margin-left: 0 !important;
+  width: 100% !important;
+}
+
+.workspace.desktop-erp .mobile-menu {
+  display: none !important;
+}
+
+.workspace.desktop-erp .hotkey-bar {
+  left: 0 !important;
+}
+
+.inf-menubar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: #e9eff6;
+  border-bottom: 1px solid var(--inf-border-strong);
+}
+
+.inf-menus {
+  display: flex;
+  align-items: center;
+  background: var(--inf-navy-dark);
+  padding: 0 8px;
+  height: 28px;
+  gap: 2px;
+}
+
+.inf-menu-item {
+  position: relative;
+}
+
+.inf-menu-item > button {
+  background: transparent;
+  border: none;
+  color: #e2ecf6;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.inf-menu-item > button:hover,
+.inf-menu-item > button.open {
+  background: var(--inf-blue);
+  color: #ffffff;
+}
+
+.inf-menu-drop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: 245px;
+  background: #ffffff;
+  border: 1px solid var(--inf-navy);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  padding: 3px 0;
+  z-index: 60;
+}
+
+.inf-menu-drop button {
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: var(--inf-text);
+  cursor: pointer;
+}
+
+.inf-menu-drop button:hover {
+  background: var(--inf-blue-soft);
+  color: var(--inf-navy);
+  font-weight: 600;
+}
+
+.inf-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  background: linear-gradient(180deg, #f4f7fb 0%, #e1e9f2 100%);
+}
+
+.inf-toolbar button {
+  background: #ffffff;
+  border: 1px solid var(--inf-border-strong);
+  border-radius: 2px;
+  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--inf-navy);
+  cursor: pointer;
+}
+
+.inf-toolbar button:hover {
+  background: var(--inf-blue-soft);
+  border-color: var(--inf-blue);
+}
+
+.inf-toolbar button.on {
+  background: var(--inf-blue);
+  border-color: var(--inf-navy);
+  color: #ffffff;
+}
+
 /* ---------- BARRA DE STATUS WINDOWS FIXA NO RODAPÉ ---------- */
 .hotkey-bar {
   position: fixed;
