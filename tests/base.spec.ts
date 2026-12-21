@@ -87,6 +87,10 @@ test.afterAll(async () => {
   for (const table of [
     'idempotencia',
     'auditoria',
+    'cotacoes',
+    'conciliacoes',
+    'deliveries',
+    'fidelidade_contas',
     'integracoes',
     'encomendas',
     'perdas',
@@ -290,6 +294,7 @@ test('Navegador · login, troca de filial, cadastro, filtro, tela móvel e saíd
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await page.getByLabel('Empresa e filial').selectOption(b);
   await expect(page.getByText('Filial Unidade 1', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Cadastros', exact: true }).click();
   await page.getByRole('button', { name: 'Depósitos', exact: true }).click();
   await page.getByRole('button', { name: 'Novo depósito' }).click();
   await page.getByLabel('Código', { exact: true }).fill('MOV');
@@ -303,8 +308,8 @@ test('Navegador · login, troca de filial, cadastro, filtro, tela móvel e saíd
   await expect(page.getByText('Área de teste')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await page.getByLabel('Abrir menu').click();
-  await page.getByRole('button', { name: 'Sair da conta' }).click();
+  await page.getByRole('button', { name: 'Sistema', exact: true }).click();
+  await page.getByRole('button', { name: 'Sair da Conta', exact: true }).click();
   await expect(page.locator('#email')).toBeVisible();
 });
 test('Navegador · usuário, perfil, justificativa de revogação e histórico', async ({ page }) => {
@@ -312,7 +317,8 @@ test('Navegador · usuário, perfil, justificativa de revogação e histórico',
   await page.locator('#email').fill(userEmail);
   await page.locator('#senha').fill(senha);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await page.getByRole('button', { name: 'Usuários e acessos' }).click();
+  await page.getByRole('button', { name: 'Cadastros', exact: true }).click();
+  await page.getByRole('button', { name: 'Usuários e Permissões', exact: true }).click();
   await page.getByRole('button', { name: 'Novo usuário' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Nome completo').fill('Equipe de teste');
@@ -331,7 +337,8 @@ test('Navegador · usuário, perfil, justificativa de revogação e histórico',
   await dialog.getByLabel('Justificativa').fill('Fim de contrato');
   await dialog.getByRole('button', { name: 'Revogar acesso' }).click();
   await expect(row).toContainText('Revogado');
-  await page.getByRole('button', { name: 'Histórico', exact: true }).click();
+  await page.getByRole('button', { name: 'Relatórios', exact: true }).click();
+  await page.getByRole('button', { name: 'Histórico / Auditoria da Filial', exact: true }).click();
   await expect(page.getByText('Fim de contrato')).toBeVisible();
   await expect(page.getByText('Promoção')).toBeVisible();
 });

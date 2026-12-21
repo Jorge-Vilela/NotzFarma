@@ -313,7 +313,7 @@ export async function stockScenario({ admin, login, a, b, org, senha, page, user
   await page.locator('#senha').fill(senha);
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
-  await page.getByRole('button', { name: 'Estoque', exact: true }).click();
+  await page.locator('.inf-toolbar').getByRole('button', { name: 'Estoque', exact: true }).click();
   await page.getByRole('button', { name: 'Extrato', exact: true }).first().click();
   await page.getByLabel('Lote', { exact: true }).fill('B');
   await page.getByRole('button', { name: 'Filtrar' }).click();

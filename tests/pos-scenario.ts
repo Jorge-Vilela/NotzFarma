@@ -694,6 +694,76 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
       csv: 'SKU;DESCRICAO;FABRICANTE;CATEGORIA;UNIDADE;EAN;EMBALAGEM;FATOR;PRECO;CUSTO;PMC;CONTROLADO\nCSV-1;Dipirona CSV 500mg;Medley;Medicamento;UN;7896422500111;CX;1;9.50;3.20;12.00;NAO\n',
     });
     expect(imp.importados).toBe(1);
+
+    // Módulos extras Gestao: Fidelidade, Delivery, Conciliação, Tributação/SPED e Cotações B2B
+    const fid = await sendPro('fidelidade', {
+      cpf: '12345678901',
+      nome: 'Cliente Fidelidade',
+      telefone: '84999991111',
+      operacao: 'Acumular',
+      pontos: 120,
+      motivo: 'Compra balcão',
+    });
+    expect(fid.pontos).toBe(120);
+    const fidResg = await sendPro('fidelidade', {
+      cpf: '12345678901',
+      nome: 'Cliente Fidelidade',
+      operacao: 'Resgatar',
+      pontos: 20,
+      motivo: 'Desconto resgate',
+    });
+    expect(fidResg.pontos).toBe(100);
+
+    const del = await sendPro('delivery', {
+      canal: 'WhatsApp',
+      clienteNome: 'João Entrega',
+      telefone: '84988887777',
+      endereco: 'Rua Central, 100',
+      entregador: 'Carlos Motoboy',
+      taxaCentavos: 500,
+      valorCentavos: 4500,
+      meioPagamento: 'Pix',
+    });
+    await sendPro('etapaDelivery', { delivery: del.id, estado: 'Saiu p/ entrega' });
+    await sendPro('etapaDelivery', { delivery: del.id, estado: 'Entregue' });
+
+    const conc = await sendPro('conciliacao', {
+      tipo: 'Cartão crédito',
+      operadora: 'Stone',
+      referencia: 'NSU-9901',
+      valorBrutoCentavos: 10000,
+      taxaCentavos: 250,
+      previstoEm: '2026-12-31',
+    });
+    await sendPro('decidirConciliacao', {
+      conciliacao: conc.id,
+      estado: 'Conciliado',
+      observacao: 'Conferido no extrato Stone',
+    });
+
+    await sendPro('tributacao', {
+      produto: prodHig,
+      ncm: '30049099',
+      cest: '1300100',
+      cfop: '5405',
+      cstCsosn: '500',
+      aliquotaIcms: 18,
+      substTributaria: true,
+    });
+
+    const cot = await sendPro('cotacao', {
+      ean,
+      quantidade: 30,
+      propostas: [{ fornecedorId: forn, fornecedorNome: 'Distribuidora E2', precoUnitCentavos: 820, prazoDias: 4 }],
+    });
+    await sendPro('fecharCotacao', { cotacao: cot.id, fornecedorId: forn });
+
+    const pro2: GestaoProView = await (await admin.get('/api/v1/' + gestaoProViewPath + '?lojaId=' + a)).json();
+    expect(pro2.fidelidade.some((f) => f.cpf === '12345678901' && f.pontos === 100)).toBe(true);
+    expect(pro2.deliveries.some((d) => d.id === del.id && d.estado === 'Entregue')).toBe(true);
+    expect(pro2.conciliacoes.some((c) => c.id === conc.id && c.estado === 'Conciliado')).toBe(true);
+    expect(pro2.tributacao.some((t) => t.id === prodHig && t.ncm === '30049099' && t.subst_tributaria)).toBe(true);
+    expect(pro2.cotacoes.some((c) => c.id === cot.id && c.estado === 'Fechada')).toBe(true);
   });
 
   for (const ctx of [op, ph]) await ctx.dispose();

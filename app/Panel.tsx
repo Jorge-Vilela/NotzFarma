@@ -29,10 +29,11 @@ import {
 import type { View, Entry } from '@/lib/model';
 import { Logo, Environment, api } from './common';
 import { Editor, type Edit } from './Editor';
-import StockArea, { StockShortcut, sections, type Section } from './Stock';
+import StockArea, { sections, type Section } from './Stock';
 import PosArea, { posSections, type PosSection } from './Pos';
 import GestaoArea, { gestaoSections, type GestaoSection } from './Gestao';
 import GestaoProArea, { gestaoProSections, type GestaoProSection } from './GestaoPro';
+import GestaoExtraArea, { type GestaoExtraSection } from './GestaoExtra';
 import { isManager } from '@/lib/stock-model';
 
 type DesktopMode = 'all' | 'pdv' | 'estoque' | 'gestao' | 'admin';
@@ -172,6 +173,7 @@ export default function Panel({
     mode === 'gestao' ? 'vendas' : null,
   );
   const [proSection, setProSection] = useState<GestaoProSection | null>(null);
+  const [extraSection, setExtraSection] = useState<GestaoExtraSection | null>(null);
   const proList = (Object.keys(gestaoProSections) as GestaoProSection[]).filter((s) =>
     mode === 'all'
       ? true
@@ -271,6 +273,7 @@ export default function Panel({
     setPosSection(null);
     setGestaoSection(null);
     setProSection(null);
+    setExtraSection(null);
     setPage(p);
     setSearch('');
     setSidebar(false);
@@ -469,14 +472,22 @@ export default function Panel({
   const activeDepots = depots.filter((d) => d.ativo);
   const totalMembers = members.filter((m) => m.ativo && !m.expirado).length;
   const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const isDesktop = mode !== 'all';
+  const isDesktop = true;
   const isPdvApp = mode === 'pdv';
-  const openTarget = (target: { page?: Page; stock?: Section; pos?: PosSection; gestao?: GestaoSection; pro?: GestaoProSection }) => {
+  const openTarget = (target: {
+    page?: Page;
+    stock?: Section;
+    pos?: PosSection;
+    gestao?: GestaoSection;
+    pro?: GestaoProSection;
+    extra?: GestaoExtraSection;
+  }) => {
     setOpenMenu(null);
     setSection(target.stock ?? null);
     setPosSection(target.pos ?? null);
     setGestaoSection(target.gestao ?? null);
     setProSection(target.pro ?? null);
+    setExtraSection(target.extra ?? null);
     setPage(target.page ?? 'painel');
     setSearch('');
     setSidebar(false);
@@ -493,6 +504,7 @@ export default function Panel({
         { label: 'Produtos e Embalagens (EAN)', run: () => openTarget({ stock: 'produtos' }) },
         { label: 'Clientes e Fornecedores', run: () => openTarget({ stock: 'parceiros' }), show: canManage },
         { label: 'Convênios / PBM / Farmácia Popular', run: () => openTarget({ pro: 'convenios' }) },
+        { label: 'Clube de Fidelidade / Pontos', run: () => openTarget({ extra: 'fidelidade' }) },
         { label: 'Empresas', run: () => openTarget({ page: 'empresa' }) },
         { label: 'Filiais', run: () => openTarget({ page: 'filial' }) },
         { label: 'Depósitos', run: () => openTarget({ page: 'deposito' }) },
@@ -511,6 +523,7 @@ export default function Panel({
         { label: 'Transferências entre Filiais/Depósitos', run: () => openTarget({ gestao: 'transferencias' }) },
         { label: 'Balanço / Inventário e Devoluções', run: () => openTarget({ pos: 'inventario' }) },
         { label: 'Encomendas de Clientes', run: () => openTarget({ pro: 'encomendas' }) },
+        { label: 'Delivery / Omnichannel (WhatsApp / iFood)', run: () => openTarget({ extra: 'delivery' }) },
       ],
     },
     {
@@ -528,6 +541,7 @@ export default function Panel({
       label: 'Compras',
       items: [
         { label: 'Pedidos de Compra', run: () => openTarget({ stock: 'compras' }), show: canManage },
+        { label: 'Cotações B2B (Fornecedores)', run: () => openTarget({ extra: 'cotacoes' }), show: canManage },
         { label: 'Entrada de Notas (Importar XML NF-e)', run: () => openTarget({ stock: 'receber' }) },
         { label: 'Faltas / Sugestão de Compra', run: () => openTarget({ gestao: 'faltas' }) },
       ],
@@ -536,6 +550,7 @@ export default function Panel({
       label: 'Financeiro',
       items: [
         { label: 'Contas a Pagar e a Receber', run: () => openTarget({ pro: 'financeiro' }) },
+        { label: 'Conciliação de Cartões e PBMs', run: () => openTarget({ extra: 'conciliacao' }) },
         { label: 'DRE, Margem, Promoções e Comissões', run: () => openTarget({ pro: 'dre' }) },
         { label: 'Convênios e Repasses PBM', run: () => openTarget({ pro: 'convenios' }) },
       ],
@@ -543,6 +558,7 @@ export default function Panel({
     {
       label: 'Fiscal & SNGPC',
       items: [
+        { label: 'Fiscal, Tributação (NCM/CFOP/ICMS) e SPED', run: () => openTarget({ extra: 'fiscal' }) },
         { label: 'SNGPC / Livro de Controlados e BMPO', run: () => openTarget({ pro: 'sngpc' }) },
         { label: 'Configuração SEFAZ / NFC-e / Pix / TEF', run: () => openTarget({ pro: 'integracoes' }) },
         { label: 'Qualidade, Temperatura e Bloqueios', run: () => openTarget({ stock: 'qualidade' }) },
@@ -569,25 +585,33 @@ export default function Panel({
   ];
   const quickToolbar = isPdvApp
     ? [
-        { label: 'PDV / Vendas', active: posSection === 'pdv', run: () => openTarget({ pos: 'pdv' }) },
-        { label: 'Caixa / Turnos', active: posSection === 'caixa', run: () => openTarget({ pos: 'caixa' }) },
+        { label: 'Balcão e PDV', active: posSection === 'pdv', run: () => openTarget({ pos: 'pdv' }) },
+        { label: 'Caixa e turnos', active: posSection === 'caixa', run: () => openTarget({ pos: 'caixa' }) },
+        { label: 'Delivery', active: extraSection === 'delivery', run: () => openTarget({ extra: 'delivery' }) },
+        { label: 'Fidelidade', active: extraSection === 'fidelidade', run: () => openTarget({ extra: 'fidelidade' }) },
         { label: 'Estoque na Rede', active: proSection === 'rede', run: () => openTarget({ pro: 'rede' }) },
         { label: 'Encomendas', active: proSection === 'encomendas', run: () => openTarget({ pro: 'encomendas' }) },
-        { label: 'Devoluções', active: posSection === 'inventario', run: () => openTarget({ pos: 'inventario' }) },
+        { label: 'Inventário e devoluções', active: posSection === 'inventario', run: () => openTarget({ pos: 'inventario' }) },
       ]
     : [
-        { label: 'PDV', active: posSection === 'pdv', run: () => openTarget({ pos: 'pdv' }) },
-        { label: 'Notas XML', active: section === 'receber', run: () => openTarget({ stock: 'receber' }) },
+        { label: 'Balcão e PDV', active: posSection === 'pdv', run: () => openTarget({ pos: 'pdv' }) },
+        { label: 'Caixa e turnos', active: posSection === 'caixa', run: () => openTarget({ pos: 'caixa' }) },
+        { label: 'Produtos', active: section === 'produtos', run: () => openTarget({ stock: 'produtos' }) },
+        { label: 'Clientes e fornecedores', active: section === 'parceiros', run: () => openTarget({ stock: 'parceiros' }) },
         { label: 'Estoque', active: section === 'saldos', run: () => openTarget({ stock: 'saldos' }) },
+        { label: 'Notas XML', active: section === 'receber', run: () => openTarget({ stock: 'receber' }) },
         { label: 'Transferências', active: gestaoSection === 'transferencias', run: () => openTarget({ gestao: 'transferencias' }) },
         { label: 'Faltas', active: gestaoSection === 'faltas', run: () => openTarget({ gestao: 'faltas' }) },
-        { label: 'Balanço', active: posSection === 'inventario', run: () => openTarget({ pos: 'inventario' }) },
+        { label: 'Inventário e devoluções', active: posSection === 'inventario', run: () => openTarget({ pos: 'inventario' }) },
         { label: 'Vendas / Vendedor', active: gestaoSection === 'vendas', run: () => openTarget({ gestao: 'vendas' }) },
         { label: 'Curvas ABCDEFZ', active: gestaoSection === 'curva', run: () => openTarget({ gestao: 'curva' }) },
-        { label: 'Validades', active: proSection === 'validades', run: () => openTarget({ pro: 'validades' }) },
-        { label: 'SNGPC', active: proSection === 'sngpc', run: () => openTarget({ pro: 'sngpc' }) },
+        { label: 'Delivery', active: extraSection === 'delivery', run: () => openTarget({ extra: 'delivery' }) },
+        { label: 'Fidelidade', active: extraSection === 'fidelidade', run: () => openTarget({ extra: 'fidelidade' }) },
+        { label: 'Cotações B2B', active: extraSection === 'cotacoes', run: () => openTarget({ extra: 'cotacoes' }) },
         { label: 'Financeiro', active: proSection === 'financeiro', run: () => openTarget({ pro: 'financeiro' }) },
-        { label: 'DRE / Comissões', active: proSection === 'dre', run: () => openTarget({ pro: 'dre' }) },
+        { label: 'Conciliação', active: extraSection === 'conciliacao', run: () => openTarget({ extra: 'conciliacao' }) },
+        { label: 'Fiscal / SPED', active: extraSection === 'fiscal', run: () => openTarget({ extra: 'fiscal' }) },
+        { label: 'SNGPC', active: proSection === 'sngpc', run: () => openTarget({ pro: 'sngpc' }) },
         { label: 'Integrações / CSV', active: proSection === 'integracoes', run: () => openTarget({ pro: 'integracoes' }) },
       ];
   return (
@@ -825,7 +849,18 @@ export default function Panel({
               </button>
             </p>
           )}
-          {proSection ? (
+          {extraSection ? (
+            <GestaoExtraArea
+              key={extraSection + current.perfil}
+              view={view}
+              section={extraSection}
+              expire={clear}
+              done={(msg) => {
+                setNotice(msg);
+                update();
+              }}
+            />
+          ) : proSection ? (
             <GestaoProArea
               key={proSection + current.perfil}
               view={view}
@@ -961,7 +996,6 @@ export default function Panel({
                       />
                     )}
                   </div>
-                  <StockShortcut open={() => setSection('saldos')} />
                   <div className="overview">
                     <section className="card">
                       <div className="card-heading">

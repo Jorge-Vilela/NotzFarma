@@ -14,7 +14,6 @@ import {
   X,
 } from 'lucide-react';
 import { type View } from '@/lib/model';
-import Pharmacy from './Pharmacy';
 import Panel from './Panel';
 
 import { Logo, Environment, api, RequestError } from './common';
@@ -104,15 +103,8 @@ function Login({ onLogin, notice }: { onLogin: (data: View) => void; notice: str
         </form>
         <footer>
           <Environment />
-          <span>Versão 0.1.0</span>
+          <span>Versão Desktop 1.0</span>
         </footer>
-      </section>
-      <section className="art" aria-label="Gestão de farmácias">
-        <div className="rings" />
-        <div className="dots" />
-        <div className="art-plus">+</div>
-        <div className="art-plus second">+</div>
-        <Pharmacy />
       </section>
       <dialog aria-labelledby="help-title" ref={help}>
         <div className="dialog-heading">
