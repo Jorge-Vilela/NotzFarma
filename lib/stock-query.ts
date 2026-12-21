@@ -192,10 +192,15 @@ export async function ledger(actor: Identity, loja: string, params: URLSearchPar
     );
     const all = await q.rows<Move & { dia: string }>(
       `select m.id,m.criado_em as quando,(m.criado_em at time zone f.fuso)::date::text dia,
-     p.sku,p.descricao,l.numero,a.etiqueta origem,d.etiqueta destino,m.quantidade,n.chave,u.nome autor,c.numero pedido
-     from farmacia.movimentos m join farmacia.lojas f on f.id=m.loja_id join farmacia.entradas n on m.entrada_id=n.id
-     join farmacia.compras c on c.id=n.compra_id join farmacia.lotes l on m.lote_id=l.id join farmacia.produtos p on p.id=l.produto_id
-     join farmacia.usuarios u on u.id=m.criado_por left join farmacia.enderecos a on a.id=m.origem_id join farmacia.enderecos d on d.id=m.destino_id
+     p.sku,p.descricao,l.numero,a.etiqueta origem,coalesce(d.etiqueta,m.tipo) destino,m.quantidade,
+     coalesce(n.chave,m.referencia,m.tipo) chave,u.nome autor,coalesce(c.numero::text,m.tipo) pedido
+     from farmacia.movimentos m join farmacia.lojas f on f.id=m.loja_id
+     left join farmacia.entradas n on m.entrada_id=n.id
+     left join farmacia.compras c on c.id=n.compra_id
+     join farmacia.lotes l on m.lote_id=l.id join farmacia.produtos p on p.id=l.produto_id
+     join farmacia.usuarios u on u.id=m.criado_por
+     left join farmacia.enderecos a on a.id=m.origem_id
+     left join farmacia.enderecos d on d.id=m.destino_id
      where m.org_id=$1 and m.loja_id=$2 and ($3='' or p.sku=$3) and ($4='' or l.numero=$4)
      and ($5='' or a.etiqueta=$5 or d.etiqueta=$5) order by m.sequencia`,
       [...q.args, params.get('sku') || '', params.get('lote') || '', location],
@@ -203,13 +208,16 @@ export async function ledger(actor: Identity, loja: string, params: URLSearchPar
     const out: Ledger = { itens: [], inicial: 0, final: 0, entradas: 0, saidas: 0 };
     for (const m of all) {
       if (to && m.dia > to) continue;
+      const isOutOnly = m.origem !== null && (m.destino === 'Venda' || m.destino === 'Ajuste');
       const variacao = location
         ? m.destino === location
           ? m.quantidade
           : -m.quantidade
-        : m.origem
-          ? 0
-          : m.quantidade;
+        : isOutOnly
+          ? -m.quantidade
+          : m.origem
+            ? 0
+            : m.quantidade;
       out.final += variacao;
       if (m.dia < from) {
         out.inicial += variacao;
