@@ -6,12 +6,14 @@
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
+    "start:rede": "next start -H 0.0.0.0",
     "lint": "eslint .",
     "format": "prettier --write app lib scripts tests *.ts *.mjs",
     "typecheck": "tsc --noEmit",
     "test": "playwright test",
     "db:start": "node scripts/local.mjs",
     "db:stop": "supabase stop",
+    "db:backup": "node scripts/backup.mjs",
     "desktop:build": "node scripts/build-desktop.mjs"
   },
   "devDependencies": {

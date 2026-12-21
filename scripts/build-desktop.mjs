@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const desktopDir = path.join(root, 'desktop');
 const outDir = path.join(root, 'executaveis');
+const icoPath = path.join(desktopDir, 'notzfarma.ico');
 
 const apps = [
   { name: 'NotzFarma-PDV', mode: 'pdv', title: 'NOTZFARMA - PDV' },
@@ -22,9 +23,22 @@ for (const item of apps) {
   fs.mkdirSync(stage, { recursive: true });
   fs.copyFileSync(path.join(desktopDir, 'main.cjs'), path.join(stage, 'main.cjs'));
   fs.copyFileSync(path.join(desktopDir, 'package.json'), path.join(stage, 'package.json'));
+  if (fs.existsSync(icoPath)) {
+    fs.copyFileSync(icoPath, path.join(stage, 'notzfarma.ico'));
+  }
   fs.writeFileSync(
     path.join(stage, 'app-config.json'),
-    JSON.stringify({ mode: item.mode, title: item.title, projectDir: root }, null, 2),
+    JSON.stringify(
+      {
+        mode: item.mode,
+        title: item.title,
+        serverUrl: 'http://127.0.0.1:3000',
+        projectDir: root,
+      },
+      null,
+      2,
+    ),
+    'utf8',
   );
 
   console.log(`Gerando ${item.name}.exe...`);
@@ -34,6 +48,7 @@ for (const item of apps) {
     platform: 'win32',
     arch: 'x64',
     out: outDir,
+    icon: fs.existsSync(icoPath) ? icoPath : undefined,
     overwrite: true,
     asar: false,
     quiet: true,

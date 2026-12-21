@@ -2,17 +2,19 @@ const { app, BrowserWindow, dialog } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
+const https = require('node:https');
 const path = require('node:path');
 
 const cfgPath = path.join(__dirname, 'app-config.json');
-const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-const PORT = 3000;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
+const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, ''));
+const BASE_URL = (cfg.serverUrl || 'http://127.0.0.1:3000').replace(/\/+$/, '');
+const isLocal = BASE_URL.includes('127.0.0.1') || BASE_URL.includes('localhost');
 let serverProc = null;
 
 function pingServer() {
   return new Promise((resolve) => {
-    const req = http.get(BASE_URL + '/api/v1/sessao', (res) => {
+    const client = BASE_URL.startsWith('https') ? https : http;
+    const req = client.get(BASE_URL + '/api/v1/sessao', (res) => {
       res.resume();
       resolve(res.statusCode >= 200 && res.statusCode < 500);
     });
@@ -26,8 +28,9 @@ function pingServer() {
 
 async function ensureBackend() {
   if (await pingServer()) return true;
+  if (!isLocal) return false;
   const projectDir = cfg.projectDir;
-  if (!fs.existsSync(projectDir)) return false;
+  if (!projectDir || !fs.existsSync(projectDir)) return false;
   serverProc = spawn('npm.cmd', ['run', 'start'], {
     cwd: projectDir,
     windowsHide: true,
@@ -42,14 +45,16 @@ async function ensureBackend() {
 }
 
 async function createWindow() {
+  const iconPath = path.join(__dirname, 'notzfarma.ico');
   const win = new BrowserWindow({
     width: 1380,
     height: 860,
     minWidth: 1024,
     minHeight: 680,
     title: cfg.title,
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
-    backgroundColor: '#f4f6f9',
+    backgroundColor: '#e7ecf2',
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -61,7 +66,7 @@ async function createWindow() {
   if (!ok) {
     dialog.showErrorBox(
       cfg.title,
-      'Não foi possível conectar ao serviço local do NOTZFARMA na porta 3000.\nVerifique se o Docker/Supabase local está ativo (npm.cmd run db:start).',
+      `Não foi possível conectar ao servidor NOTZFARMA em ${BASE_URL}.\nVerifique se o servidor da farmácia e o banco estão ativos.`,
     );
     app.quit();
     return;
