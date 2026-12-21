@@ -30,6 +30,7 @@ import type { View, Entry } from '@/lib/model';
 import { Logo, Environment, api } from './common';
 import { Editor, type Edit } from './Editor';
 import StockArea, { StockShortcut, sections, type Section } from './Stock';
+import PosArea, { posSections, type PosSection } from './Pos';
 import { isManager } from '@/lib/stock-model';
 
 const pages = {
@@ -155,6 +156,8 @@ export default function Panel({
   const { current, branches, companies, user, depots, members, log } = view;
   const [page, setPage] = useState<Page>('painel');
   const [section, setSection] = useState<Section | null>(null);
+  const [posSection, setPosSection] = useState<PosSection | null>(null);
+  const posList = Object.keys(posSections) as PosSection[];
   const inventory = (Object.keys(sections) as Section[]).filter((s) =>
     s === 'compras' || s === 'parceiros'
       ? isManager(current.perfil)
@@ -207,6 +210,7 @@ export default function Panel({
   }, []);
   function go(p: Page) {
     setSection(null);
+    setPosSection(null);
     setPage(p);
     setSearch('');
     setSidebar(false);
@@ -419,7 +423,7 @@ export default function Panel({
                 )}
                 <button
                   onClick={() => go(p)}
-                  aria-current={!section && currentPage === p ? 'page' : undefined}
+                  aria-current={!section && !posSection && currentPage === p ? 'page' : undefined}
                 >
                   <Icon />
                   {pages[p].title}
@@ -440,6 +444,23 @@ export default function Panel({
                         >
                           <LinkIcon />
                           {sections[s].name}
+                        </button>
+                      );
+                    })}
+                    <h3>Balcão e PDV</h3>
+                    {posList.map((ps) => {
+                      const PosIcon = posSections[ps].icon;
+                      return (
+                        <button
+                          key={ps}
+                          aria-current={posSection === ps ? 'page' : undefined}
+                          onClick={() => {
+                            go('painel');
+                            setPosSection(ps);
+                          }}
+                        >
+                          <PosIcon />
+                          {posSections[ps].name}
                         </button>
                       );
                     })}
@@ -513,7 +534,18 @@ export default function Panel({
               </button>
             </p>
           )}
-          {section && inventory.includes(section) ? (
+          {posSection ? (
+            <PosArea
+              key={posSection + current.perfil}
+              view={view}
+              section={posSection}
+              expire={clear}
+              done={(msg) => {
+                setNotice(msg);
+                update();
+              }}
+            />
+          ) : section && inventory.includes(section) ? (
             <StockArea
               key={section + current.perfil}
               view={view}
