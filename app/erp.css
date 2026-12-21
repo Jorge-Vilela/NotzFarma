@@ -3,18 +3,18 @@
    ========================================================================== */
 
 :root {
-  --inf-navy: #0c3559;
-  --inf-navy-dark: #07243f;
-  --inf-blue: #145388;
-  --inf-blue-soft: #dce8f5;
-  --inf-bg: #e7ecf2;
+  --inf-navy: #0a3644;
+  --inf-navy-dark: #06232d;
+  --inf-blue: #0f766e;
+  --inf-blue-soft: #d9f3ef;
+  --inf-bg: #e7eef0;
   --inf-surface: #ffffff;
-  --inf-surface-alt: #f3f6fa;
-  --inf-border: #bcc8d6;
-  --inf-border-strong: #8fa3b8;
-  --inf-text: #162433;
-  --inf-muted: #526477;
-  --inf-green: #146c43;
+  --inf-surface-alt: #f3f7f8;
+  --inf-border: #bdd0d4;
+  --inf-border-strong: #8aa7ad;
+  --inf-text: #12262c;
+  --inf-muted: #4b656c;
+  --inf-green: #10b981;
   --inf-red: #b42318;
 }
 
@@ -647,6 +647,36 @@ body {
   }
 }
 
+.inf-last-item {
+  background: #e6f7f4;
+  border: 1px solid #0f766e;
+  color: #06232d;
+  border-radius: 2px;
+  padding: 6px 12px;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-family: Consolas, 'Segoe UI', monospace;
+}
+
+.hotkey-bar button {
+  background: transparent;
+  border: none;
+  color: #e2f1f4;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hotkey-bar button:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+}
+
 .thermal-receipt {
   display: none;
 }
@@ -664,7 +694,37 @@ body {
   .pdv-grid {
     display: none !important;
   }
-  .thermal-receipt {
+  .inf-last-item {
+  background: #e6f7f4;
+  border: 1px solid #0f766e;
+  color: #06232d;
+  border-radius: 2px;
+  padding: 6px 12px;
+  margin-bottom: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-family: Consolas, 'Segoe UI', monospace;
+}
+
+.hotkey-bar button {
+  background: transparent;
+  border: none;
+  color: #e2f1f4;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hotkey-bar button:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+}
+
+.thermal-receipt {
     display: block !important;
     width: 76mm;
     font-family: Consolas, 'Courier New', monospace;

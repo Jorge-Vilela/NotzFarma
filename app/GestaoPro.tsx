@@ -298,6 +298,31 @@ export default function GestaoProArea({
     URL.revokeObjectURL(url);
   }
 
+  function exportBmpoCsv() {
+    const byLot = new Map<string, { sku: string; desc: string; lote: string; ent: number; sai: number; per: number }>();
+    for (const r of pro!.sngpc) {
+      const k = r.sku + '|' + r.lote;
+      const cur = byLot.get(k) ?? { sku: r.sku, desc: r.descricao, lote: r.lote, ent: 0, sai: 0, per: 0 };
+      if (r.tipo === 'Entrada') cur.ent += r.quantidade;
+      else if (r.tipo === 'Perda') cur.per += r.quantidade;
+      else cur.sai += r.quantidade;
+      byLot.set(k, cur);
+    }
+    const rows = [
+      'SKU;PRODUTO;LOTE;ENTRADAS;SAIDAS;PERDAS;SALDO_PERIODO',
+      ...[...byLot.values()].map(
+        (x) => `${x.sku};"${x.desc}";${x.lote};${x.ent};${x.sai};${x.per};${x.ent - x.sai - x.per}`,
+      ),
+    ].join('\n');
+    const blob = new Blob(['\uFEFF' + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'bmpo-controlados.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   const validadesFiltradas = faixaFiltro
     ? pro.validades.filter((v) => v.faixa === faixaFiltro)
     : pro.validades;
@@ -400,6 +425,10 @@ export default function GestaoProArea({
           )}
           {section === 'sngpc' && (
             <>
+              <button className="btn ghost" onClick={exportBmpoCsv}>
+                <Download size={14} />
+                Gerar BMPO (CSV)
+              </button>
               <button className="btn ghost" onClick={exportSngpcXml}>
                 <Download size={14} />
                 Exportar XML SNGPC

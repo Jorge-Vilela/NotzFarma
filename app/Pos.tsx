@@ -84,9 +84,12 @@ export default function PosArea({
 
   // Frente de Caixa inline (multi-item + código de barras + troco ao vivo)
   const scanRef = useRef<HTMLInputElement>(null);
+  const qtyRef = useRef<HTMLInputElement>(null);
+  const descRef = useRef<HTMLInputElement>(null);
   const [scanInput, setScanInput] = useState('');
   const [scanQty, setScanQty] = useState('1');
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [cpfNota, setCpfNota] = useState('');
   const [vendedorCodigo, setVendedorCodigo] = useState('');
   const [convenioId, setConvenioId] = useState('');
   const [desconto, setDesconto] = useState('0.00');
@@ -317,36 +320,55 @@ export default function PosArea({
     ],
   );
 
-  // Atalhos de teclado estilo Gestao (F2 foca EAN, F4 Finalizar, F6 Sangria, F8 Pré-venda, F10 Fechar Turno)
+  // Mapa completo de teclas F1 a F12 estilo Gestao PDV
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (!pos || modal) return;
+      if (!pos || modal || section !== 'pdv') return;
       const open = pos.turnos.find((t) => t.estado === 'Aberto');
-      if (e.key === 'F2' && section === 'pdv') {
+      if (e.key === 'F1') {
         e.preventDefault();
         scanRef.current?.focus();
-      } else if (e.key === 'F3' && section === 'pdv') {
+      } else if (e.key === 'F2') {
         e.preventDefault();
         setSearchF3('');
         setModal('f3');
-      } else if (e.key === 'F4' && section === 'pdv' && cart.length > 0 && !busy) {
+      } else if (e.key === 'F3') {
+        e.preventDefault();
+        setModal('cpf');
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        setSearchF3('');
+        setModal('precoRapido');
+      } else if (e.key === 'F5' && cart.length > 0) {
+        e.preventDefault();
+        setCart((prev) => prev.slice(0, -1));
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        qtyRef.current?.focus();
+        qtyRef.current?.select();
+      } else if (e.key === 'F7') {
+        e.preventDefault();
+        descRef.current?.focus();
+        descRef.current?.select();
+      } else if (e.key === 'F8' && cart.length > 0 && !busy) {
         e.preventDefault();
         void finalizeDirect('Venda');
-      } else if (e.key === 'F8' && section === 'pdv' && cart.length > 0 && !busy) {
+      } else if (e.key === 'F9' && cart.length > 0 && !busy) {
         e.preventDefault();
         void finalizeDirect('Pré-venda');
-      } else if (e.key === 'F6' && open) {
+      } else if (e.key === 'F10') {
         e.preventDefault();
-        setTurnoId(open.id);
-        setTipoCaixa('Sangria');
-        setValor('10.00');
-        setMotivo('Sangria de caixa');
-        setModal('movimentoCaixa');
-      } else if (e.key === 'F10' && open) {
+        if (cart.length > 0) {
+          setCart([]);
+          setCpfNota('');
+        } else if (open) {
+          setTurnoId(open.id);
+          setValor('100.00');
+          setModal('fecharTurno');
+        }
+      } else if (e.key === 'F12') {
         e.preventDefault();
-        setTurnoId(open.id);
-        setValor('100.00');
-        setModal('fecharTurno');
+        setModal('ajudaF12');
       }
     }
     window.addEventListener('keydown', onKey);
@@ -617,9 +639,10 @@ export default function PosArea({
         <>
           <div className="inf-pdv-banner">
             <div>
-              <strong>NOTZFARMA · FRENTE DE CAIXA</strong>
-              <span style={{ marginLeft: 10, opacity: 0.85 }}>
+              <strong>NOTZFARMA - PDV</strong>
+              <span style={{ marginLeft: 10, opacity: 0.9 }}>
                 {openShifts[0] ? `Terminal ${openShifts[0].terminal} · Operador ${openShifts[0].operador}` : 'Sem turno aberto'}
+                {cpfNota ? ` · CPF/CNPJ: ${cpfNota}` : ''}
               </span>
             </div>
             <span
@@ -630,11 +653,22 @@ export default function PosArea({
               {!openShifts[0] ? 'CAIXA FECHADO' : cart.length ? 'EM ATENDIMENTO' : 'CAIXA LIVRE'}
             </span>
           </div>
+          {cart.length > 0 && (
+            <div className="inf-last-item">
+              <span>
+                ÚLTIMO ITEM: <strong>{cart[cart.length - 1].descricao}</strong> ({cart[cart.length - 1].embalagem})
+              </span>
+              <strong>
+                {cart[cart.length - 1].quantidade} x {money(cart[cart.length - 1].precoCentavos)} ={' '}
+                {money(cart[cart.length - 1].quantidade * cart[cart.length - 1].precoCentavos)}
+              </strong>
+            </div>
+          )}
           <div className="pdv-grid">
           <section className="card">
             <form className="pdv-bar" onSubmit={addToCart}>
               <label className="field">
-                <span>Código de barras (EAN), SKU ou nome do produto [F2]</span>
+                <span>Código de barras (EAN), SKU ou Produto [F1]</span>
                 <input
                   ref={scanRef}
                   list="pdv-precos-list"
@@ -651,8 +685,9 @@ export default function PosArea({
                 </datalist>
               </label>
               <label className="field">
-                <span>Qtd</span>
+                <span>Qtd [F6]</span>
                 <input
+                  ref={qtyRef}
                   type="number"
                   min={1}
                   value={scanQty}
@@ -738,8 +773,8 @@ export default function PosArea({
                 />
               </label>
               <label className="field">
-                <span>Desconto (R$)</span>
-                <input value={desconto} onChange={(e) => setDesconto(e.target.value)} />
+                <span>Desconto (R$) [F7]</span>
+                <input ref={descRef} value={desconto} onChange={(e) => setDesconto(e.target.value)} />
               </label>
             </div>
 
@@ -808,7 +843,7 @@ export default function PosArea({
                 disabled={busy || !cart.length || !openShifts.length}
                 onClick={() => finalizeDirect('Pré-venda')}
               >
-                Pré-venda [F8]
+                Pré-venda [F9]
               </button>
               <button
                 type="button"
@@ -818,7 +853,7 @@ export default function PosArea({
                 onClick={() => finalizeDirect('Venda')}
               >
                 <Check size={15} />
-                Vender e Receber [F4]
+                Finalizar / Receber [F8]
               </button>
             </div>
           </section>
@@ -1270,6 +1305,7 @@ export default function PosArea({
             CUPOM #{printSale.numero} · {when(printSale.criado_em, view)}
           </p>
           {printSale.vendedor_codigo && <p>VENDEDOR: {printSale.vendedor_codigo}</p>}
+          {cpfNota && <p>CPF/CNPJ CONSUMIDOR: {cpfNota}</p>}
           <p>----------------------------------------</p>
           {printSale.itens.map((it) => (
             <p key={it.ean}>
@@ -1290,26 +1326,41 @@ export default function PosArea({
         </div>
       )}
 
-      {/* Barra fixa de atalhos no rodapé */}
+      {/* Barra fixa de atalhos F1-F12 estilo Gestao PDV (clicável e via teclado) */}
       <div className="hotkey-bar">
-        <span>
-          <kbd>F2</kbd>Bipar EAN
-        </span>
-        <span>
-          <kbd>F3</kbd>Buscar Produto
-        </span>
-        <span>
-          <kbd>F4</kbd>Vender e Receber
-        </span>
-        <span>
-          <kbd>F8</kbd>Salvar Pré-venda
-        </span>
-        <span>
-          <kbd>F6</kbd>Sangria / Suprimento
-        </span>
-        <span>
-          <kbd>F10</kbd>Fechar Turno
-        </span>
+        <button type="button" onClick={() => scanRef.current?.focus()}>
+          <kbd>F1</kbd>Bipar
+        </button>
+        <button type="button" onClick={() => { setSearchF3(''); setModal('f3'); }}>
+          <kbd>F2</kbd>Produtos/Genéricos
+        </button>
+        <button type="button" onClick={() => setModal('cpf')}>
+          <kbd>F3</kbd>CPF Nota
+        </button>
+        <button type="button" onClick={() => { setSearchF3(''); setModal('precoRapido'); }}>
+          <kbd>F4</kbd>Preço
+        </button>
+        <button type="button" onClick={() => setCart((p) => p.slice(0, -1))}>
+          <kbd>F5</kbd>Canc. Item
+        </button>
+        <button type="button" onClick={() => qtyRef.current?.focus()}>
+          <kbd>F6</kbd>Qtd
+        </button>
+        <button type="button" onClick={() => descRef.current?.focus()}>
+          <kbd>F7</kbd>Desc.
+        </button>
+        <button type="button" onClick={() => cart.length && !busy && finalizeDirect('Venda')}>
+          <kbd>F8</kbd>Finalizar
+        </button>
+        <button type="button" onClick={() => cart.length && !busy && finalizeDirect('Pré-venda')}>
+          <kbd>F9</kbd>Pré-venda
+        </button>
+        <button type="button" onClick={() => cart.length ? setCart([]) : openShifts[0] && (setTurnoId(openShifts[0].id), setValor('100.00'), setModal('fecharTurno'))}>
+          <kbd>F10</kbd>Limpar/Caixa
+        </button>
+        <button type="button" onClick={() => setModal('ajudaF12')}>
+          <kbd>F12</kbd>Atalhos
+        </button>
       </div>
 
       {modal && (
@@ -1325,20 +1376,53 @@ export default function PosArea({
                 {modal === 'demanda' && 'Registrar falta no balcão'}
                 {modal === 'inventario' && 'Contagem de inventário'}
                 {modal === 'devolver' && 'Registrar devolução segregada'}
-                {modal === 'f3' && 'Busca Rápida de Produtos [F3]'}
+                {modal === 'f3' && 'Pesquisa de Produtos e Genéricos / Similares [F2]'}
+                {modal === 'cpf' && 'CPF / CNPJ na Nota [F3]'}
+                {modal === 'precoRapido' && 'Consulta Rápida de Preços e Estoque [F4]'}
+                {modal === 'ajudaF12' && 'Mapa de Teclas do PDV [F12]'}
               </h2>
               <button type="button" className="icon-btn" onClick={() => setModal(null)}>
                 <X />
               </button>
             </div>
             <div className="dialog-body">
-              {modal === 'f3' && (
+              {modal === 'cpf' && (
+                <label className="field">
+                  <span>CPF ou CNPJ do consumidor na nota</span>
+                  <input
+                    autoFocus
+                    placeholder="000.000.000-00"
+                    value={cpfNota}
+                    onChange={(e) => setCpfNota(e.target.value)}
+                  />
+                </label>
+              )}
+              {modal === 'ajudaF12' && (
+                <div className="table-scroll">
+                  <table>
+                    <tbody>
+                      <tr><td><strong>F1</strong></td><td>Focar leitor de código de barras (EAN / SKU)</td></tr>
+                      <tr><td><strong>F2</strong></td><td>Pesquisar produtos, genéricos e similares (por nome ou princípio ativo)</td></tr>
+                      <tr><td><strong>F3</strong></td><td>Informar CPF / CNPJ do cliente na nota</td></tr>
+                      <tr><td><strong>F4</strong></td><td>Consulta rápida de preços e estoque</td></tr>
+                      <tr><td><strong>F5</strong></td><td>Cancelar último item lançado no cupom</td></tr>
+                      <tr><td><strong>F6</strong></td><td>Alterar quantidade do próximo item</td></tr>
+                      <tr><td><strong>F7</strong></td><td>Aplicar desconto na venda</td></tr>
+                      <tr><td><strong>F8</strong></td><td>Finalizar venda e receber pagamento</td></tr>
+                      <tr><td><strong>F9</strong></td><td>Salvar como Pré-venda / Orçamento de balcão</td></tr>
+                      <tr><td><strong>F10</strong></td><td>Limpar cupom atual (ou Fechar turno se cupom vazio)</td></tr>
+                      <tr><td><strong>F12</strong></td><td>Exibir este mapa de atalhos</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {(modal === 'f3' || modal === 'precoRapido') && (
                 <>
                   <label className="field">
-                    <span>Pesquisar por Nome, SKU, EAN ou Princípio Ativo</span>
+                    <span>Pesquisar por Nome, SKU, EAN ou Princípio Ativo (lista genéricos/similares juntos)</span>
                     <input
                       autoFocus
-                      placeholder="Digite para filtrar..."
+                      placeholder="Digite nome, código de barras ou princípio ativo..."
                       value={searchF3}
                       onChange={(e) => setSearchF3(e.target.value)}
                     />
@@ -1347,10 +1431,11 @@ export default function PosArea({
                     <table>
                       <thead>
                         <tr>
-                          <th>Produto</th>
+                          <th>Produto / Princípio Ativo</th>
                           <th>EAN</th>
+                          <th>Disp.</th>
                           <th>Preço</th>
-                          <th></th>
+                          {modal === 'f3' && <th></th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -1365,48 +1450,62 @@ export default function PosArea({
                             return hay.includes(q);
                           })
                           .slice(0, 30)
-                          .map((p) => (
-                            <tr key={p.ean}>
-                              <td>
-                                <strong>{p.descricao}</strong>
-                                <small>{p.sku}</small>
-                              </td>
-                              <td>{p.ean}</td>
-                              <td>
-                                <strong>{money(p.valor_centavos)}</strong>
-                              </td>
-                              <td>
-                                <button
-                                  type="button"
-                                  className="btn primary"
-                                  onClick={() => {
-                                    setCart((prev) => {
-                                      const idx = prev.findIndex((x) => x.ean === p.ean);
-                                      if (idx >= 0) {
-                                        const c = [...prev];
-                                        c[idx] = { ...c[idx], quantidade: c[idx].quantidade + 1 };
-                                        return c;
-                                      }
-                                      return [
-                                        ...prev,
-                                        {
-                                          ean: p.ean,
-                                          descricao: p.descricao,
-                                          embalagem: p.embalagem,
-                                          precoCentavos: p.valor_centavos,
-                                          quantidade: 1,
-                                        },
-                                      ];
-                                    });
-                                    setModal(null);
-                                    scanRef.current?.focus();
-                                  }}
-                                >
-                                  Incluir
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
+                          .map((p) => {
+                            const prod = stock.produtos.find((x) => x.id === p.produto_id);
+                            const disp = stock.saldos
+                              .filter((s) => s.produto_id === p.produto_id)
+                              .reduce((acc, s) => acc + s.disponivel, 0);
+                            return (
+                              <tr key={p.ean}>
+                                <td>
+                                  <strong>{p.descricao}</strong>
+                                  <small>
+                                    {p.sku}
+                                    {prod?.ficha?.principio ? ` · Princípio: ${prod.ficha.principio}` : ''}
+                                  </small>
+                                </td>
+                                <td>{p.ean}</td>
+                                <td>
+                                  <span className={'mark ' + (disp > 0 ? 'good' : '')}>{disp} un</span>
+                                </td>
+                                <td>
+                                  <strong>{money(p.valor_centavos)}</strong>
+                                </td>
+                                {modal === 'f3' && (
+                                  <td>
+                                    <button
+                                      type="button"
+                                      className="btn primary"
+                                      onClick={() => {
+                                        setCart((prev) => {
+                                          const idx = prev.findIndex((x) => x.ean === p.ean);
+                                          if (idx >= 0) {
+                                            const c = [...prev];
+                                            c[idx] = { ...c[idx], quantidade: c[idx].quantidade + 1 };
+                                            return c;
+                                          }
+                                          return [
+                                            ...prev,
+                                            {
+                                              ean: p.ean,
+                                              descricao: p.descricao,
+                                              embalagem: p.embalagem,
+                                              precoCentavos: p.valor_centavos,
+                                              quantidade: 1,
+                                            },
+                                          ];
+                                        });
+                                        setModal(null);
+                                        scanRef.current?.focus();
+                                      }}
+                                    >
+                                      Incluir
+                                    </button>
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })}
                       </tbody>
                     </table>
                   </div>

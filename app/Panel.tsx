@@ -525,11 +525,27 @@ export default function Panel({
       ],
     },
     {
+      label: 'Compras',
+      items: [
+        { label: 'Pedidos de Compra', run: () => openTarget({ stock: 'compras' }), show: canManage },
+        { label: 'Entrada de Notas (Importar XML NF-e)', run: () => openTarget({ stock: 'receber' }) },
+        { label: 'Faltas / Sugestão de Compra', run: () => openTarget({ gestao: 'faltas' }) },
+      ],
+    },
+    {
       label: 'Financeiro',
       items: [
         { label: 'Contas a Pagar e a Receber', run: () => openTarget({ pro: 'financeiro' }) },
         { label: 'DRE, Margem, Promoções e Comissões', run: () => openTarget({ pro: 'dre' }) },
         { label: 'Convênios e Repasses PBM', run: () => openTarget({ pro: 'convenios' }) },
+      ],
+    },
+    {
+      label: 'Fiscal & SNGPC',
+      items: [
+        { label: 'SNGPC / Livro de Controlados e BMPO', run: () => openTarget({ pro: 'sngpc' }) },
+        { label: 'Configuração SEFAZ / NFC-e / Pix / TEF', run: () => openTarget({ pro: 'integracoes' }) },
+        { label: 'Qualidade, Temperatura e Bloqueios', run: () => openTarget({ stock: 'qualidade' }) },
       ],
     },
     {
