@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Documento sintético para demonstração local. Sem valor fiscal. -->
+<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+  <infNFe Id="NFe23261290000000000101550010000000011000000019" versao="4.00">
+    <emit><CNPJ>90000000000101</CNPJ></emit>
+    <dest><CNPJ>90000000000202</CNPJ></dest>
+    <det nItem="1">
+      <prod>
+        <cProd>HIG-001</cProd><cEAN>0123456789012</cEAN>
+        <xProd>Sabonete neutro 90 g</xProd>
+        <uCom>CX</uCom><qCom>14.0000</qCom><vUnCom>12.500000</vUnCom>
+      </prod>
+    </det>
+  </infNFe>
+</NFe>
