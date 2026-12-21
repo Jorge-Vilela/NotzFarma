@@ -14,6 +14,14 @@ export const gestaoProPaths = {
   comissaoVendedor: 'gestao/comissoes',
   configIntegracoes: 'gestao/integracoes',
   importarCatalogo: 'gestao/importar-catalogo',
+  fidelidade: 'gestao/fidelidade',
+  delivery: 'gestao/delivery',
+  etapaDelivery: 'gestao/delivery',
+  conciliacao: 'gestao/conciliacao',
+  decidirConciliacao: 'gestao/conciliacao',
+  tributacao: 'gestao/fiscal',
+  cotacao: 'gestao/cotacoes',
+  fecharCotacao: 'gestao/cotacoes',
 } as const;
 
 export const gestaoProViewPath = 'gestao/pro';
@@ -23,7 +31,14 @@ export type GestaoProAction = keyof typeof gestaoProPaths;
 export function mayGestaoPro(r: Role, action: GestaoProAction) {
   if (action === 'comissaoVendedor') return r === 'Administrador';
   if (action === 'sngpc') return r === 'Farmacêutico' || isManager(r);
-  if (action === 'encomenda' || action === 'etapaEncomenda') return isManager(r) || r === 'Operador';
+  if (
+    action === 'encomenda' ||
+    action === 'etapaEncomenda' ||
+    action === 'fidelidade' ||
+    action === 'delivery' ||
+    action === 'etapaDelivery'
+  )
+    return isManager(r) || r === 'Operador';
   return isManager(r);
 }
 
@@ -122,6 +137,79 @@ export const gestaoProCommand = z.discriminatedUnion('acao', [
   z.strictObject({
     acao: z.literal('importarCatalogo'),
     csv: z.string().min(10).max(524288),
+  }),
+  z.strictObject({
+    acao: z.literal('fidelidade'),
+    cpf: z.string().regex(/^\d{11}$/, 'Informe os 11 dígitos do CPF.'),
+    nome: txt,
+    telefone: z.string().trim().max(30).optional(),
+    operacao: z.enum(['Acumular', 'Resgatar']),
+    pontos: z.int().min(1).max(1000000),
+    motivo: memo,
+  }),
+  z.strictObject({
+    acao: z.literal('delivery'),
+    canal: z.enum(['WhatsApp', 'Telefone', 'iFood', 'App']),
+    clienteNome: txt,
+    telefone: txt,
+    endereco: txt,
+    entregador: z.string().trim().max(80).optional(),
+    taxaCentavos: z.int().min(0).max(1000000),
+    valorCentavos: cents,
+    meioPagamento: txt,
+    observacao: z.string().trim().max(300).optional(),
+  }),
+  z.strictObject({
+    acao: z.literal('etapaDelivery'),
+    delivery: id,
+    estado: z.enum(['Em separação', 'Saiu p/ entrega', 'Entregue', 'Cancelado']),
+    entregador: z.string().trim().max(80).optional(),
+  }),
+  z.strictObject({
+    acao: z.literal('conciliacao'),
+    tipo: z.enum(['Cartão crédito', 'Cartão débito', 'Pix', 'PBM', 'Farmácia Popular']),
+    operadora: txt,
+    referencia: txt,
+    valorBrutoCentavos: cents,
+    taxaCentavos: z.int().min(0).max(100000000),
+    previstoEm: z.iso.date(),
+  }),
+  z.strictObject({
+    acao: z.literal('decidirConciliacao'),
+    conciliacao: id,
+    estado: z.enum(['Conciliado', 'Divergente']),
+    observacao: memo,
+  }),
+  z.strictObject({
+    acao: z.literal('tributacao'),
+    produto: id,
+    ncm: z.string().regex(/^\d{8}$/, 'NCM deve ter 8 dígitos.'),
+    cest: z.string().trim().max(10).nullable().optional(),
+    cfop: z.string().regex(/^\d{4}$/, 'CFOP deve ter 4 dígitos.'),
+    cstCsosn: z.string().trim().min(2).max(4),
+    aliquotaIcms: pct,
+    substTributaria: z.boolean(),
+  }),
+  z.strictObject({
+    acao: z.literal('cotacao'),
+    ean: z.string().refine(validGTIN, 'GTIN inválido.'),
+    quantidade: z.int().min(1).max(1000000),
+    propostas: z
+      .array(
+        z.strictObject({
+          fornecedorId: id,
+          fornecedorNome: txt,
+          precoUnitCentavos: cents,
+          prazoDias: z.int().min(0).max(365),
+        }),
+      )
+      .min(1)
+      .max(20),
+  }),
+  z.strictObject({
+    acao: z.literal('fecharCotacao'),
+    cotacao: id,
+    fornecedorId: id,
   }),
 ]);
 
@@ -239,6 +327,68 @@ export type IntegracoesConfig = {
   servidor_rede_url: string;
 };
 
+export type FidelidadeRow = {
+  id: string;
+  cpf: string;
+  nome: string;
+  telefone: string | null;
+  pontos: number;
+  atualizado_em: string;
+};
+
+export type DeliveryRow = {
+  id: string;
+  numero: string;
+  canal: string;
+  cliente_nome: string;
+  telefone: string;
+  endereco: string;
+  entregador: string | null;
+  taxa_centavos: number;
+  valor_centavos: number;
+  meio_pagamento: string;
+  estado: string;
+  observacao: string | null;
+  criado_em: string;
+};
+
+export type ConciliacaoRow = {
+  id: string;
+  tipo: string;
+  operadora: string;
+  referencia: string;
+  valor_bruto_centavos: number;
+  taxa_centavos: number;
+  valor_liquido_centavos: number;
+  previsto_em: string;
+  estado: string;
+  observacao: string | null;
+};
+
+export type TributacaoRow = {
+  id: string;
+  sku: string;
+  descricao: string;
+  ncm: string | null;
+  cest: string | null;
+  cfop: string;
+  cst_csosn: string;
+  aliquota_icms: number;
+  subst_tributaria: boolean;
+};
+
+export type CotacaoRow = {
+  id: string;
+  numero: string;
+  ean: string;
+  descricao: string;
+  quantidade: number;
+  propostas: { fornecedorId: string; fornecedorNome: string; precoUnitCentavos: number; prazoDias: number }[];
+  vencedor_fornecedor_id: string | null;
+  estado: string;
+  criado_em: string;
+};
+
 export type GestaoProView = {
   convenios: Convenio[];
   titulos: Titulo[];
@@ -254,6 +404,11 @@ export type GestaoProView = {
   estoqueRede: NetworkStockRow[];
   comissoes: CommissionRow[];
   integracoes: IntegracoesConfig;
+  fidelidade: FidelidadeRow[];
+  deliveries: DeliveryRow[];
+  conciliacoes: ConciliacaoRow[];
+  tributacao: TributacaoRow[];
+  cotacoes: CotacaoRow[];
   dre: {
     faturamentoBruto: number;
     descontos: number;

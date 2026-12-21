@@ -204,6 +204,145 @@ async function applyGestaoPro(q: Store, c: GestaoProCommand) {
     case 'importarCatalogo': {
       return importCatalogCsv(q, c.csv);
     }
+    case 'fidelidade': {
+      const existing = await q.rows<{ id: string; pontos: number; historico: unknown[] }>(
+        'select id,pontos,historico from farmacia.fidelidade_contas where org_id=$1 and cpf=$2 for update',
+        [q.org, c.cpf],
+      );
+      const entry = {
+        operacao: c.operacao,
+        pontos: c.pontos,
+        motivo: c.motivo,
+        autor: q.uid,
+        data: new Date().toISOString(),
+      };
+      if (existing[0]) {
+        const atual = existing[0].pontos;
+        ensure(c.operacao === 'Acumular' || atual >= c.pontos, 422, 'Saldo de pontos insuficiente para resgate.');
+        const novo = c.operacao === 'Acumular' ? atual + c.pontos : atual - c.pontos;
+        await q.db.query(
+          'update farmacia.fidelidade_contas set nome=$1,telefone=coalesce($2,telefone),pontos=$3,historico=$4,atualizado_em=now() where id=$5',
+          [c.nome, c.telefone ?? null, novo, JSON.stringify([...(existing[0].historico || []), entry]), existing[0].id],
+        );
+        return { id: existing[0].id, resumo: `Fidelidade (${c.operacao}) · ${c.pontos} pts (saldo: ${novo})`, pontos: novo };
+      }
+      ensure(c.operacao === 'Acumular', 422, 'Cliente sem saldo de pontos para resgatar.');
+      const id = await q.insert(
+        'insert into farmacia.fidelidade_contas(org_id,cpf,nome,telefone,pontos,historico) values($1,$2,$3,$4,$5,$6)',
+        [q.org, c.cpf, c.nome, c.telefone ?? null, c.pontos, JSON.stringify([entry])],
+      );
+      return { id, resumo: `Fidelidade criada · ${c.nome} (${c.pontos} pts)`, pontos: c.pontos };
+    }
+    case 'delivery': {
+      const id = await q.insert(
+        `insert into farmacia.deliveries(org_id,loja_id,canal,cliente_nome,telefone,endereco,entregador,taxa_centavos,valor_centavos,meio_pagamento,observacao,criado_por)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [
+          ...q.args,
+          c.canal,
+          c.clienteNome,
+          c.telefone,
+          c.endereco,
+          c.entregador ?? null,
+          c.taxaCentavos,
+          c.valorCentavos,
+          c.meioPagamento,
+          c.observacao ?? null,
+          q.uid,
+        ],
+      );
+      return { id, resumo: `Delivery ${c.canal} registrado · ${c.clienteNome}` };
+    }
+    case 'etapaDelivery': {
+      const upd = await q.db.query(
+        "update farmacia.deliveries set estado=$1,entregador=coalesce($2,entregador) where org_id=$3 and loja_id=$4 and id=$5 and estado not in ('Entregue','Cancelado')",
+        [c.estado, c.entregador ?? null, ...q.args, c.delivery],
+      );
+      ensure(upd.rowCount, 409, 'Pedido delivery já encerrado ou não encontrado.');
+      return { id: c.delivery, resumo: 'Delivery atualizado · ' + c.estado };
+    }
+    case 'conciliacao': {
+      ensure(c.taxaCentavos <= c.valorBrutoCentavos, 422, 'Taxa maior que o valor bruto.');
+      const liq = c.valorBrutoCentavos - c.taxaCentavos;
+      const id = await q.insert(
+        `insert into farmacia.conciliacoes(org_id,loja_id,tipo,operadora,referencia,valor_bruto_centavos,taxa_centavos,valor_liquido_centavos,previsto_em,criado_por)
+         values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [...q.args, c.tipo, c.operadora, c.referencia, c.valorBrutoCentavos, c.taxaCentavos, liq, c.previstoEm, q.uid],
+      );
+      return { id, resumo: `Recebível lançado p/ conciliação · ${c.operadora}` };
+    }
+    case 'decidirConciliacao': {
+      const upd = await q.db.query(
+        "update farmacia.conciliacoes set estado=$1,observacao=$2 where org_id=$3 and loja_id=$4 and id=$5 and estado='Pendente'",
+        [c.estado, c.observacao, ...q.args, c.conciliacao],
+      );
+      ensure(upd.rowCount, 409, 'Conciliação já decidida.');
+      return { id: c.conciliacao, resumo: 'Conciliação marcada como ' + c.estado };
+    }
+    case 'tributacao': {
+      const upd = await q.db.query(
+        `update farmacia.produtos
+         set ncm=$1,cest=$2,cfop=$3,cst_csosn=$4,aliquota_icms=$5,subst_tributaria=$6
+         where org_id=$7 and id=$8`,
+        [c.ncm, c.cest ?? null, c.cfop, c.cstCsosn, c.aliquotaIcms, c.substTributaria, q.org, c.produto],
+      );
+      ensure(upd.rowCount, 404, 'Produto não encontrado.');
+      return { id: c.produto, resumo: `Tributação atualizada · NCM ${c.ncm} / CFOP ${c.cfop}` };
+    }
+    case 'cotacao': {
+      const pack = await q.one<{ descricao: string }>(
+        'select p.descricao from farmacia.embalagens e join farmacia.produtos p on p.id=e.produto_id where e.org_id=$1 and e.ean=$2',
+        [q.org, c.ean],
+      );
+      const id = await q.insert(
+        `insert into farmacia.cotacoes(org_id,loja_id,ean,descricao,quantidade,propostas,criado_por)
+         values($1,$2,$3,$4,$5,$6,$7)`,
+        [...q.args, c.ean, pack.descricao, c.quantidade, JSON.stringify(c.propostas), q.uid],
+      );
+      return { id, resumo: `Cotação B2B aberta · ${pack.descricao} (${c.propostas.length} propostas)` };
+    }
+    case 'fecharCotacao': {
+      const cot = await q.one<{
+        id: string;
+        numero: string;
+        ean: string;
+        quantidade: number;
+        propostas: { fornecedorId: string; precoUnitCentavos: number; prazoDias: number }[];
+        estado: string;
+      }>(
+        'select id,numero::text,ean,quantidade,propostas,estado from farmacia.cotacoes where org_id=$1 and loja_id=$2 and id=$3 for update',
+        [...q.args, c.cotacao],
+      );
+      ensure(cot.estado === 'Aberta', 409, 'Cotação já encerrada.');
+      const win = (cot.propostas || []).find((p) => p.fornecedorId === c.fornecedorId);
+      ensure(win, 422, 'Fornecedor selecionado não consta nesta cotação.');
+
+      const pack = await q.one<{ produto_id: string; fator: number; embalagem: string; descricao: string }>(
+        'select e.produto_id,e.fator,e.embalagem,p.descricao from farmacia.embalagens e join farmacia.produtos p on p.id=e.produto_id where e.org_id=$1 and e.ean=$2',
+        [q.org, cot.ean],
+      );
+      const due = new Date();
+      due.setUTCDate(due.getUTCDate() + Math.max(1, win.prazoDias));
+      const item = {
+        ean: cot.ean,
+        quantidade: cot.quantidade,
+        preco: (win.precoUnitCentavos / 100).toFixed(2),
+        produto_id: pack.produto_id,
+        fator: pack.fator,
+        embalagem: pack.embalagem,
+        descricao: pack.descricao,
+        recebido: 0,
+      };
+      const compraId = await q.insert(
+        'insert into farmacia.compras(org_id,loja_id,fornecedor_id,itens,prazo,prevista,criado_por) values($1,$2,$3,$4,$5,$6,$7)',
+        [...q.args, c.fornecedorId, JSON.stringify([item]), win.prazoDias, due.toISOString().slice(0, 10), q.uid],
+      );
+      await q.db.query(
+        "update farmacia.cotacoes set estado='Fechada',vencedor_fornecedor_id=$1 where id=$2",
+        [c.fornecedorId, cot.id],
+      );
+      return { id: compraId, resumo: `Cotação #${cot.numero} fechada · Pedido de compra gerado` };
+    }
   }
 }
 

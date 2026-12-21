@@ -2,15 +2,20 @@ import { scope, transaction, type Identity } from './server';
 import { Store } from './stock-query';
 import type {
   CommissionRow,
+  ConciliacaoRow,
   Convenio,
+  CotacaoRow,
+  DeliveryRow,
   EncomendaRow,
   ExpiryRow,
+  FidelidadeRow,
   GestaoProView,
   IntegracoesConfig,
   LossRow,
   NetworkStockRow,
   SngpcRow,
   Titulo,
+  TributacaoRow,
 } from './gestao-pro-model';
 import type { SaleItem } from './pos-model';
 
@@ -213,6 +218,37 @@ export async function viewGestaoPro(actor: Identity, loja: string): Promise<Gest
       servidor_rede_url: 'http://127.0.0.1:3000',
     };
 
+    const fidelidade = await q.rows<FidelidadeRow>(
+      'select id,cpf,nome,telefone,pontos,atualizado_em::text from farmacia.fidelidade_contas where org_id=$1 order by pontos desc,nome limit 150',
+      [q.org],
+    );
+
+    const deliveries = await q.rows<DeliveryRow>(
+      `select id,numero::text,canal,cliente_nome,telefone,endereco,entregador,taxa_centavos,
+        valor_centavos,meio_pagamento,estado,observacao,criado_em::text
+       from farmacia.deliveries where org_id=$1 and loja_id=$2
+       order by numero desc limit 100`,
+    );
+
+    const conciliacoes = await q.rows<ConciliacaoRow>(
+      `select id,tipo,operadora,referencia,valor_bruto_centavos,taxa_centavos,valor_liquido_centavos,
+        previsto_em::text,estado,observacao
+       from farmacia.conciliacoes where org_id=$1 and loja_id=$2
+       order by estado asc, previsto_em asc limit 150`,
+    );
+
+    const tributacao = await q.rows<TributacaoRow>(
+      `select id,sku,descricao,ncm,cest,cfop,cst_csosn,aliquota_icms::float8,subst_tributaria
+       from farmacia.produtos where org_id=$1 order by descricao`,
+      [q.org],
+    );
+
+    const cotacoes = await q.rows<CotacaoRow>(
+      `select id,numero::text,ean,descricao,quantidade,propostas,vencedor_fornecedor_id,estado,criado_em::text
+       from farmacia.cotacoes where org_id=$1 and loja_id=$2
+       order by numero desc limit 100`,
+    );
+
     return {
       convenios,
       titulos,
@@ -224,6 +260,11 @@ export async function viewGestaoPro(actor: Identity, loja: string): Promise<Gest
       estoqueRede,
       comissoes,
       integracoes,
+      fidelidade,
+      deliveries,
+      conciliacoes,
+      tributacao,
+      cotacoes,
       dre: {
         faturamentoBruto,
         descontos,
