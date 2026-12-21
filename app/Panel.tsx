@@ -1,0 +1,731 @@
+import { useState, useEffect, useRef, type ReactNode } from 'react';
+import {
+  ArrowRight,
+  Building2,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Clock3,
+  History,
+  LayoutDashboard,
+  LoaderCircle,
+  LogOut,
+  Menu,
+  PackageOpen,
+  Pencil,
+  Plus,
+  Power,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Store,
+  UsersRound,
+  Warehouse,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import type { View, Entry } from '@/lib/model';
+import { Logo, Environment, api } from './common';
+import { Editor, type Edit } from './Editor';
+import StockArea, { StockShortcut, sections, type Section } from './Stock';
+import { isManager } from '@/lib/stock-model';
+
+const pages = {
+  painel: { title: 'Visão geral', icon: LayoutDashboard },
+  empresa: { title: 'Empresas', icon: Building2, action: 'Nova empresa' },
+  filial: { title: 'Filiais', icon: Store, action: 'Nova filial' },
+  deposito: { title: 'Depósitos', icon: Warehouse, action: 'Novo depósito' },
+  acesso: { title: 'Usuários e acessos', icon: UsersRound, action: 'Novo usuário' },
+  historico: { title: 'Histórico', icon: History },
+};
+type Page = keyof typeof pages;
+const list = Object.keys(pages) as Page[];
+const groups = ['empresa', 'filial', 'deposito', 'acesso'] as const;
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((s) => s[0])
+    .join('')
+    .toUpperCase();
+}
+function Status({ active, text }: { active: boolean; text?: string }) {
+  return (
+    <span className={active ? 'pill' : 'pill inactive'}>
+      <i />
+      {text || (active ? 'Ativo' : 'Inativo')}
+    </span>
+  );
+}
+function Kpi({
+  icon: Icon,
+  caption,
+  count,
+  tint,
+  onClick,
+}: {
+  icon: LucideIcon;
+  caption: string;
+  count: number;
+  tint: string;
+  onClick: () => void;
+}) {
+  return (
+    <button className="card kpi" onClick={onClick}>
+      <span className={'symbol ' + tint}>
+        <Icon />
+      </span>
+      <span>
+        <small>{caption}</small>
+        <strong>{String(count).padStart(2, '0')}</strong>
+      </span>
+      <ChevronRight size={16} />
+    </button>
+  );
+}
+function dateOf(time: string, zone: string) {
+  return new Date(time).toLocaleString('pt-BR', {
+    timeZone: zone,
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+function Timeline({ items, zone }: { items: Entry[]; zone: string }) {
+  return (
+    <div className="timeline">
+      {items.length ? (
+        items.map((item) => {
+          const Icon = pages[item.grupo as Page]?.icon || Clock3;
+          return (
+            <div key={item.id} className="event">
+              <span className="symbol">
+                <Icon />
+              </span>
+              <div>
+                <strong>{item.resumo}</strong>
+                {item.motivo && <p>{item.motivo}</p>}
+                <small>
+                  {item.ator} · {dateOf(item.quando, zone)}
+                </small>
+              </div>
+            </div>
+          );
+        })
+      ) : (
+        <div className="empty">Nenhuma atividade encontrada.</div>
+      )}
+    </div>
+  );
+}
+function Table({ columns, children, empty }: { columns: string[]; children: ReactNode; empty: string }) {
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c}>{c}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+      {empty && (
+        <div className="empty">
+          <PackageOpen />
+          {empty}
+        </div>
+      )}
+    </div>
+  );
+}
+export default function Panel({
+  view,
+  refresh,
+  clear,
+}: {
+  view: View;
+  refresh: (id?: string) => Promise<void>;
+  clear: (text?: string) => void;
+}) {
+  const { current, branches, companies, user, depots, members, log } = view;
+  const [page, setPage] = useState<Page>('painel');
+  const [section, setSection] = useState<Section | null>(null);
+  const inventory = (Object.keys(sections) as Section[]).filter((s) =>
+    s === 'compras' || s === 'parceiros'
+      ? isManager(current.perfil)
+      : s === 'receber'
+        ? isManager(current.perfil) || current.perfil === 'Operador'
+        : true,
+  );
+  const [edit, setEdit] = useState<Edit | null>(null);
+  const [search, setSearch] = useState('');
+  const [sidebar, setSidebar] = useState(false);
+  const [dropdown, setDropdown] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [problem, setProblem] = useState('');
+  const quick = useRef<HTMLDivElement>(null);
+  const isAdmin = current.perfil === 'Administrador';
+  const canManage = isAdmin || current.perfil === 'Gestor';
+  const actions = { empresa: user.rede, filial: user.rede, deposito: canManage, acesso: isAdmin };
+  const activeStores = branches.filter((b) => b.ativo);
+  const date = new Date().toLocaleDateString('pt-BR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: current.fuso,
+  });
+  const currentPage = page === 'acesso' && !isAdmin ? 'painel' : page;
+  const home = currentPage === 'painel';
+  const allowed = list.filter((p) => p !== 'acesso' || isAdmin);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    function outside(e: MouseEvent) {
+      if (!quick.current?.contains(e.target as Node)) setDropdown(false);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setSidebar(false);
+        setDropdown(false);
+      }
+    }
+    document.addEventListener('click', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('click', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
+  function go(p: Page) {
+    setSection(null);
+    setPage(p);
+    setSearch('');
+    setSidebar(false);
+    setDropdown(false);
+    window.scrollTo({ top: 0 });
+  }
+  async function update(id = current.id) {
+    setBusy(true);
+    setProblem('');
+    setDropdown(false);
+    try {
+      await refresh(id);
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function logout() {
+    setBusy(true);
+    try {
+      await api('sair', {});
+      clear();
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function create(group: Edit['group']) {
+    setDropdown(false);
+    setEdit({ group });
+  }
+  function editButtons(item: Edit) {
+    const r = item.row!;
+    if (!actions[item.group] || ('usuarioId' in r && (r.rede || r.usuarioId === user.id)))
+      return (
+        <td>
+          <span className="muted">Protegido</span>
+        </td>
+      );
+    return (
+      <td>
+        <div className="edit-btns">
+          <button
+            aria-label={'Editar ' + r.nome}
+            title="Editar"
+            className="icon-btn"
+            onClick={() => setEdit(item)}
+          >
+            <Pencil />
+          </button>
+          <button
+            aria-label={(r.ativo ? 'Inativar ' : 'Reativar ') + r.nome}
+            title={r.ativo ? 'Inativar' : 'Reativar'}
+            className="icon-btn"
+            onClick={() => setEdit({ ...item, toggle: true })}
+          >
+            <Power />
+          </button>
+        </div>
+      </td>
+    );
+  }
+  const matches = (...values: string[]) =>
+    values.join(' ').toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR').trim());
+  const filtered = {
+    empresa: companies.filter((c) => matches(c.nome, c.codigo)),
+    filial: branches.filter((b) => matches(b.nome, b.cidade, b.empresa, b.codigo)),
+    deposito: depots.filter((d) => matches(d.nome, d.codigo, d.tipo)),
+    acesso: members.filter((m) => matches(m.nome, m.email, m.perfil)),
+    historico: log.filter((l) => matches(l.resumo, l.motivo || '', l.ator)),
+  };
+  const noRows =
+    home || filtered[currentPage].length
+      ? ''
+      : search
+        ? 'Nada encontrado. Tente outro termo.'
+        : 'Nenhum registro nesta filial.';
+  const actionHeader = (enabled: boolean) => (enabled ? ['Ações'] : []);
+  const directory = () => {
+    switch (currentPage) {
+      case 'empresa':
+        return (
+          <Table
+            columns={['Código', 'Razão social / Nome', 'Situação', ...actionHeader(user.rede)]}
+            empty={noRows}
+          >
+            {filtered.empresa.map((c) => (
+              <tr key={c.id}>
+                <td>{c.codigo}</td>
+                <td>
+                  <strong>{c.nome}</strong>
+                </td>
+                <td>
+                  <Status active={c.ativo} text={c.ativo ? 'Ativa' : 'Inativa'} />
+                </td>
+                {user.rede && editButtons({ group: 'empresa', row: c })}
+              </tr>
+            ))}
+          </Table>
+        );
+      case 'filial':
+        return (
+          <Table
+            columns={[
+              'Código',
+              'Filial',
+              'Empresa',
+              'Cidade',
+              'Fuso horário',
+              'Situação',
+              ...actionHeader(user.rede),
+            ]}
+            empty={noRows}
+          >
+            {filtered.filial.map((b) => (
+              <tr key={b.id}>
+                <td>{b.codigo}</td>
+                <td>
+                  <strong>{b.nome}</strong>
+                </td>
+                <td>{b.empresa}</td>
+                <td>{b.cidade}</td>
+                <td>{b.fuso}</td>
+                <td>
+                  <Status active={b.ativo} text={b.ativo ? 'Ativa' : 'Inativa'} />
+                </td>
+                {user.rede && editButtons({ group: 'filial', row: b })}
+              </tr>
+            ))}
+          </Table>
+        );
+      case 'acesso':
+        return (
+          <Table columns={['Usuário', 'Perfil', 'Válido até', 'Situação', 'Ações']} empty={noRows}>
+            {filtered.acesso.map((m) => (
+              <tr key={m.id}>
+                <td>
+                  <div className="flex items-center gap-3">
+                    <span className="avatar">{initials(m.nome)}</span>
+                    <div>
+                      <strong>{m.nome}</strong>
+                      <small>{m.email}</small>
+                    </div>
+                  </div>
+                </td>
+                <td>{m.perfil}</td>
+                <td>{m.fim ? m.fim.split('-').reverse().join('/') : 'Sem prazo'}</td>
+                <td>
+                  <Status
+                    active={m.ativo && !m.expirado}
+                    text={!m.ativo ? 'Revogado' : m.expirado ? 'Vencido' : 'Ativo'}
+                  />
+                </td>
+                {editButtons({ group: 'acesso', row: m })}
+              </tr>
+            ))}
+          </Table>
+        );
+      case 'deposito':
+        return (
+          <Table
+            columns={[
+              'Código',
+              'Depósito',
+              'Tipo',
+              'Saldo físico',
+              'Tarefas abertas',
+              'Situação',
+              ...actionHeader(canManage),
+            ]}
+            empty={noRows}
+          >
+            {filtered.deposito.map((d) => (
+              <tr key={d.id}>
+                <td>{d.codigo}</td>
+                <td>
+                  <strong>{d.nome}</strong>
+                </td>
+                <td>{d.tipo}</td>
+                <td>{d.saldo}</td>
+                <td>{d.tarefas}</td>
+                <td>
+                  <Status active={d.ativo} />
+                </td>
+                {canManage && editButtons({ group: 'deposito', row: d })}
+              </tr>
+            ))}
+          </Table>
+        );
+      case 'historico':
+        return <Timeline items={filtered.historico} zone={current.fuso} />;
+    }
+  };
+  const activeDepots = depots.filter((d) => d.ativo);
+  const totalMembers = members.filter((m) => m.ativo && !m.expirado).length;
+  return (
+    <div className="workspace">
+      {sidebar && <button className="shade" aria-label="Fechar menu" onClick={() => setSidebar(false)} />}
+      <aside className={sidebar ? 'side show' : 'side'}>
+        <Logo />
+        <nav aria-label="Navegação principal">
+          {allowed.map((p) => {
+            const Icon = pages[p].icon;
+            return (
+              <div key={p}>
+                {(p === 'painel' || p === 'empresa' || p === 'historico') && (
+                  <h3>{p === 'painel' ? 'Principal' : p === 'empresa' ? 'Cadastros' : 'Administração'}</h3>
+                )}
+                <button
+                  onClick={() => go(p)}
+                  aria-current={!section && currentPage === p ? 'page' : undefined}
+                >
+                  <Icon />
+                  {pages[p].title}
+                </button>
+                {p === 'painel' && (
+                  <>
+                    <h3>Operação</h3>
+                    {inventory.map((s) => {
+                      const LinkIcon = sections[s].icon;
+                      return (
+                        <button
+                          key={s}
+                          aria-current={section === s ? 'page' : undefined}
+                          onClick={() => {
+                            go('painel');
+                            setSection(s);
+                          }}
+                        >
+                          <LinkIcon />
+                          {sections[s].name}
+                        </button>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+        <div className="side-end">
+          <Environment />
+          <button onClick={logout}>
+            <LogOut />
+            Sair da conta
+          </button>
+        </div>
+      </aside>
+      <div className="panel">
+        <header className="top">
+          <button className="mobile-menu icon-btn" aria-label="Abrir menu" onClick={() => setSidebar(true)}>
+            <Menu />
+          </button>
+          <div className="branch-select">
+            <span className="symbol">
+              <Store />
+            </span>
+            <div>
+              <small>{current.empresa}</small>
+              <strong>Filial {current.nome}</strong>
+            </div>
+            <ChevronDown size={16} />
+            <select
+              aria-label="Empresa e filial"
+              value={current.id}
+              disabled={busy}
+              onChange={(e) => update(e.target.value)}
+            >
+              {activeStores.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.empresa} · {b.nome} ({b.codigo})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="top-tools">
+            <button
+              className="icon-btn"
+              aria-label="Atualizar dados"
+              title="Atualizar dados"
+              onClick={() => update()}
+              disabled={busy}
+            >
+              <RefreshCw className={busy ? 'spin' : ''} />
+            </button>
+            <div className="profile">
+              <span className="avatar">{initials(user.nome)}</span>
+              <div>
+                <strong>{user.nome}</strong>
+                <small>{current.perfil}</small>
+              </div>
+            </div>
+          </div>
+        </header>
+        <main className="content">
+          {problem && (
+            <p role="alert" className="warning">
+              <CircleAlert />
+              {problem}
+              <button className="ml-auto underline" onClick={() => update()}>
+                Tentar novamente
+              </button>
+            </p>
+          )}
+          {section && inventory.includes(section) ? (
+            <StockArea
+              key={section + current.perfil}
+              view={view}
+              section={section}
+              expire={clear}
+              done={(msg) => {
+                setNotice(msg);
+                update();
+              }}
+            />
+          ) : (
+            <>
+              <div className="page-heading">
+                <div>
+                  <h1>{pages[currentPage].title}</h1>
+                  {home ? (
+                    <p>
+                      <CalendarDays />
+                      {date} <span>·</span> {current.cidade}
+                    </p>
+                  ) : (
+                    <p>
+                      {currentPage === 'historico'
+                        ? 'Últimas 100 alterações na filial'
+                        : currentPage === 'empresa' || currentPage === 'filial'
+                          ? 'Unidades disponíveis para a sua conta'
+                          : current.empresa + ' · ' + current.nome}
+                    </p>
+                  )}
+                </div>
+                {home && canManage ? (
+                  <div className="quick" ref={quick}>
+                    <button
+                      className="btn primary"
+                      onClick={() => setDropdown(!dropdown)}
+                      aria-expanded={dropdown}
+                    >
+                      <Plus />
+                      Novo cadastro
+                      <ChevronDown size={15} />
+                    </button>
+                    {dropdown && (
+                      <div className="dropdown">
+                        {groups
+                          .filter((g) => actions[g])
+                          .map((g) => {
+                            const Icon = pages[g].icon;
+                            return (
+                              <button onClick={() => create(g)} key={g}>
+                                <Icon />
+                                {pages[g].action}
+                              </button>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  currentPage !== 'painel' &&
+                  currentPage !== 'historico' &&
+                  actions[currentPage] && (
+                    <button className="btn primary" onClick={() => create(currentPage)}>
+                      <Plus />
+                      {pages[currentPage].action}
+                    </button>
+                  )
+                )}
+              </div>
+              {home ? (
+                <div>
+                  <div className={'metrics ' + (!isAdmin ? 'three' : '')}>
+                    <Kpi
+                      icon={Building2}
+                      tint="blue"
+                      count={companies.filter((c) => c.ativo).length}
+                      caption="Empresas ativas"
+                      onClick={() => go('empresa')}
+                    />
+                    <Kpi
+                      icon={Store}
+                      tint="mint"
+                      count={activeStores.length}
+                      caption="Filiais ativas"
+                      onClick={() => go('filial')}
+                    />
+                    <Kpi
+                      icon={Warehouse}
+                      tint="orange"
+                      count={activeDepots.length}
+                      caption="Depósitos ativos"
+                      onClick={() => go('deposito')}
+                    />
+                    {isAdmin && (
+                      <Kpi
+                        icon={UsersRound}
+                        tint="violet"
+                        count={totalMembers}
+                        caption="Usuários ativos"
+                        onClick={() => go('acesso')}
+                      />
+                    )}
+                  </div>
+                  <StockShortcut open={() => setSection('saldos')} />
+                  <div className="overview">
+                    <section className="card">
+                      <div className="card-heading">
+                        <h2>Depósitos da filial</h2>
+                        <button className="link" onClick={() => go('deposito')}>
+                          Ver todos
+                          <ArrowRight />
+                        </button>
+                      </div>
+                      <Table
+                        columns={['Depósito', 'Código', 'Situação']}
+                        empty={depots.length ? '' : 'Nenhum depósito cadastrado.'}
+                      >
+                        {depots.slice(0, 5).map((d) => (
+                          <tr key={d.id}>
+                            <td>
+                              <div className="flex items-center gap-3">
+                                <span className="symbol">
+                                  <Warehouse />
+                                </span>
+                                <div>
+                                  <strong>{d.nome}</strong>
+                                  {d.nome !== d.tipo && <small>{d.tipo}</small>}
+                                </div>
+                              </div>
+                            </td>
+                            <td>{d.codigo}</td>
+                            <td>
+                              <Status active={d.ativo} />
+                            </td>
+                          </tr>
+                        ))}
+                      </Table>
+                      {canManage && (
+                        <button className="add-row" onClick={() => create('deposito')}>
+                          <Plus />
+                          Adicionar depósito
+                        </button>
+                      )}
+                    </section>
+                    <section className="card">
+                      <div className="card-heading">
+                        <h2>Atividade recente</h2>
+                        <button className="link" onClick={() => go('historico')}>
+                          Histórico
+                          <ArrowRight />
+                        </button>
+                      </div>
+                      <Timeline items={log.slice(0, 5)} zone={current.fuso} />
+                    </section>
+                  </div>
+                  <div className="scope-note">
+                    <ShieldCheck /> {current.perfil} · {current.empresa} · Filial {current.nome}
+                  </div>
+                </div>
+              ) : (
+                <section className="card directory">
+                  <div className="filters">
+                    <div className="input-icon">
+                      <Search />
+                      <input
+                        type="search"
+                        aria-label="Buscar"
+                        placeholder={'Buscar em ' + pages[currentPage].title.toLowerCase()}
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                      />
+                    </div>
+                    <small>
+                      {filtered[currentPage].length}{' '}
+                      {filtered[currentPage].length === 1 ? 'registro' : 'registros'}
+                    </small>
+                  </div>
+                  {directory()}
+                </section>
+              )}
+            </>
+          )}
+        </main>
+      </div>
+      {notice && (
+        <div className="toast" role="status">
+          <Check />
+          {notice}
+          <button className="icon-btn" aria-label="Fechar aviso" onClick={() => setNotice('')}>
+            <X />
+          </button>
+        </div>
+      )}
+      {edit && (
+        <Editor
+          edit={edit}
+          view={view}
+          close={() => setEdit(null)}
+          done={(message) => {
+            setEdit(null);
+            setSearch('');
+            setNotice(message);
+            update();
+          }}
+          expire={clear}
+        />
+      )}
+      {busy && (
+        <div className="busy">
+          <LoaderCircle className="spin" />
+          Atualizando…
+        </div>
+      )}
+    </div>
+  );
+}
