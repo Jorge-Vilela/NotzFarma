@@ -8,18 +8,10 @@ const desktopDir = path.join(root, 'desktop');
 const outDir = path.join(root, 'executaveis');
 
 const apps = [
-  { name: 'NotzFarma-PDV', mode: 'pdv', title: 'NOTZFARMA · PDV e Frente de Caixa' },
-  {
-    name: 'NotzFarma-Estoque',
-    mode: 'estoque',
-    title: 'NOTZFARMA · Estoque, Notas XML, Transferências e Balanço',
-  },
-  {
-    name: 'NotzFarma-Gestao',
-    mode: 'gestao',
-    title: 'NOTZFARMA · Gestão, Vendas por Vendedor e Curvas ABCDEFZ',
-  },
-  { name: 'NotzFarma-Admin', mode: 'admin', title: 'NOTZFARMA · Administração, Filiais e Acessos' },
+  { name: 'NotzFarma-PDV', mode: 'pdv', title: 'NOTZFARMA - PDV' },
+  { name: 'NotzFarma-Estoque', mode: 'estoque', title: 'NOTZFARMA - ESTOQUE' },
+  { name: 'NotzFarma-Gestao', mode: 'gestao', title: 'NOTZFARMA - VAREJO' },
+  { name: 'NotzFarma-Admin', mode: 'admin', title: 'NOTZFARMA - ADMIN' },
 ];
 
 fs.mkdirSync(outDir, { recursive: true });
