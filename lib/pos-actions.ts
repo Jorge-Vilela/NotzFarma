@@ -306,13 +306,32 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
     };
   }
 
+  let vendedorId = q.uid;
+  let vendedorCodigo: string | null = null;
+  if (c.vendedorCodigo) {
+    const seller = await q.one<{ id: string; codigo_vendedor: string }>(
+      'select id,codigo_vendedor from farmacia.usuarios where org_id=$1 and upper(codigo_vendedor)=$2',
+      [q.org, c.vendedorCodigo.toUpperCase()],
+    );
+    vendedorId = seller.id;
+    vendedorCodigo = seller.codigo_vendedor;
+  } else {
+    const self = await q.rows<{ codigo_vendedor: string | null }>(
+      'select codigo_vendedor from farmacia.usuarios where org_id=$1 and id=$2',
+      [q.org, q.uid],
+    );
+    vendedorCodigo = self[0]?.codigo_vendedor ?? null;
+  }
+
   const id = await q.insert(
-    `insert into farmacia.vendas(org_id,loja_id,turno_id,cliente_id,itens,desconto_centavos,subtotal_centavos,total_centavos,prazo_minimo_dias,revisao_necessaria,revisao_estado,criado_por)
-     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+    `insert into farmacia.vendas(org_id,loja_id,turno_id,cliente_id,vendedor_id,vendedor_codigo,itens,desconto_centavos,subtotal_centavos,total_centavos,prazo_minimo_dias,revisao_necessaria,revisao_estado,criado_por)
+     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
     [
       ...q.args,
       c.turno,
       c.cliente ?? null,
+      vendedorId,
+      vendedorCodigo,
       JSON.stringify(itens),
       desconto,
       subtotal,
@@ -323,7 +342,14 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
       q.uid,
     ],
   );
-  return { id, resumo: 'Cesta criada', descontoCentavos: desconto, totalCentavos: total, revisaoEstado };
+  return {
+    id,
+    resumo: 'Cesta criada' + (vendedorCodigo ? ' · Vendedor ' + vendedorCodigo : ''),
+    descontoCentavos: desconto,
+    totalCentavos: total,
+    revisaoEstado,
+    vendedorCodigo,
+  };
 }
 
 async function reserveSale(q: Store, c: PosInstruction<'reservar'>) {

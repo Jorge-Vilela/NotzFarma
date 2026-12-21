@@ -47,7 +47,8 @@ export async function viewPos(actor: Identity, loja: string): Promise<PosView> {
     const rawSales = await q.rows<Sale>(
       `select v.id,v.turno_id,v.numero::text,v.estado,v.itens,v.desconto_centavos,v.subtotal_centavos,
         v.total_centavos,v.prazo_minimo_dias,v.revisao_necessaria,v.revisao_estado,v.revisao_motivo,
-        v.pagamentos,v.fiscal,v.versao,v.criado_em::text,u.nome as autor
+        v.pagamentos,v.fiscal,v.versao,v.criado_em::text,u.nome as autor,
+        coalesce(v.vendedor_codigo,u.codigo_vendedor) as vendedor_codigo
        from farmacia.vendas v join farmacia.usuarios u on u.id=v.criado_por
        where v.org_id=$1 and v.loja_id=$2
        order by v.numero desc limit 100`,

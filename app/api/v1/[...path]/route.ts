@@ -9,6 +9,9 @@ import { ledger, viewStock } from '@/lib/stock-query';
 import { posPaths, posViewPath } from '@/lib/pos-model';
 import { posRun } from '@/lib/pos-actions';
 import { viewPos } from '@/lib/pos-query';
+import { gestaoPaths, reportsPath } from '@/lib/gestao-model';
+import { gestaoRun } from '@/lib/gestao-actions';
+import { viewReports } from '@/lib/gestao-query';
 
 const session = 'nf_session';
 const cookie = {
@@ -83,6 +86,8 @@ async function route(req: NextRequest) {
         return json(await stockRun(actor, loja, key, path, body, requestId));
       if ((Object.values(posPaths) as string[]).includes(path))
         return json(await posRun(actor, loja, key, path, body, requestId));
+      if ((Object.values(gestaoPaths) as string[]).includes(path))
+        return json(await gestaoRun(actor, loja, key, path, body, requestId));
       const cmd = commandSchema.safeParse(body);
       ensure(cmd.success, 400, 'Confira os campos, o código e o formato dos dados.');
       ensure(
@@ -92,7 +97,7 @@ async function route(req: NextRequest) {
       );
       return json(await run(actor, loja, key, cmd.data, requestId));
     }
-    if (path === stockPath || path === ledgerPath || path === posViewPath) {
+    if (path === stockPath || path === ledgerPath || path === posViewPath || path === reportsPath) {
       const actor = await identity(token);
       ensure(loja && z.uuid().safeParse(loja).success, 400, 'Informe a filial.');
       return json(
@@ -100,7 +105,9 @@ async function route(req: NextRequest) {
           ? await viewStock(actor, loja)
           : path === posViewPath
             ? await viewPos(actor, loja)
-            : await ledger(actor, loja, req.nextUrl.searchParams),
+            : path === reportsPath
+              ? await viewReports(actor, loja, req.nextUrl.searchParams)
+              : await ledger(actor, loja, req.nextUrl.searchParams),
       );
     }
     if (url === '/api/v1/sessao' && !token) return json(null);
