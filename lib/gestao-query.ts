@@ -33,6 +33,8 @@ export async function viewReports(
     const q = new Store(db, s);
     const from = params.get('inicio') || '';
     const to = params.get('fim') || '';
+    const diaFalteiro = params.get('diaFalteiro') || '';
+    ensure(!diaFalteiro || z.iso.date().safeParse(diaFalteiro).success, 400, 'Data do falteiro inválida.');
     const sellerFilter = (params.get('vendedor') || '').trim().toUpperCase();
 
     ensure(
@@ -180,6 +182,24 @@ export async function viewReports(
       };
     });
 
+    // Agrupa o dia comercial da filial sem alterar o histórico usado pela reposição.
+    const falteiro = await q.rows<ReportsView['falteiro'][number]>(
+      `with periodo as (
+        select coalesce(nullif($3,'')::date, (now() at time zone fuso)::date) dia, fuso
+        from farmacia.lojas where org_id=$1 and id=$2
+      )
+      select p.sku,p.descricao,sum(d.quantidade)::int quantidade,count(*)::int registros,
+             max(d.criado_em)::text ultimo_registro
+      from farmacia.demandas_perdidas d
+      join farmacia.produtos p on p.id=d.produto_id and p.org_id=d.org_id
+      cross join periodo f
+      where d.org_id=$1 and d.loja_id=$2
+        and d.criado_em >= (f.dia::timestamp at time zone f.fuso)
+        and d.criado_em < ((f.dia+1)::timestamp at time zone f.fuso)
+      group by p.id,p.sku,p.descricao order by quantidade desc,p.descricao,p.sku`,
+      [...q.args, diaFalteiro],
+    );
+
     // Faltas de estoque
     const paramRows = await q.rows<{ produto_id: string; minimo: number; maximo: number }>(
       'select produto_id,minimo,maximo from farmacia.parametros_estoque where org_id=$1 and loja_id=$2',
@@ -269,6 +289,7 @@ export async function viewReports(
       vendasGerais,
       curvaABCDEFZ,
       resumoCurva,
+      falteiro,
       faltas,
       transferencias,
       vendedores,

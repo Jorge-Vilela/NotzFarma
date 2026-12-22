@@ -55,6 +55,7 @@ export const posCommand = z.discriminatedUnion('acao', [
     acao: z.literal('abrirTurno'),
     terminal: code,
     aberturaCentavos: nonNegCents,
+    limiteSangriaCentavos: cents.optional(),
   }),
   z.strictObject({
     acao: z.literal('movimentoCaixa'),
@@ -75,6 +76,7 @@ export const posCommand = z.discriminatedUnion('acao', [
     versao: z.int().min(1).optional(),
     turno: id,
     cliente: id.nullable().optional(),
+    documentoConsumidor: z.string().regex(/^(\d{11}|\d{14})$/).nullable().optional(),
     vendedorCodigo: code.optional(),
     tipoOperacao: z.enum(['Venda', 'Pré-venda']).optional(),
     convenioId: id.nullable().optional(),
@@ -220,6 +222,7 @@ export type Shift = {
   operador: string;
   estado: 'Aberto' | 'Fechado';
   abertura_centavos: number;
+  alerta_sangria: boolean;
   fechamento: ShiftClosing | null;
   aberto_em: string;
   fechado_em: string | null;
@@ -282,6 +285,7 @@ export type Sale = {
   criado_em: string;
   autor: string;
   vendedor_codigo?: string | null;
+  documento_mascarado: string | null;
   tipo_operacao?: string;
   convenio_id?: string | null;
   repasse_centavos?: number;

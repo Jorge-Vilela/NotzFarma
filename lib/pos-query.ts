@@ -29,9 +29,18 @@ export async function viewPos(actor: Identity, loja: string): Promise<PosView> {
        order by p.descricao,e.ean`,
     );
 
+    // O alerta considera o turno inteiro, mesmo quando o histórico visível é paginado.
     const turnos = await q.rows<Shift>(
       `select t.id,t.terminal,t.operador_id,u.nome as operador,t.estado,t.abertura_centavos,
-        t.fechamento,t.aberto_em::text,t.fechado_em::text,t.versao
+        t.fechamento,t.aberto_em::text,t.fechado_em::text,t.versao,
+        case when t.estado='Aberto' and t.limite_sangria_centavos is not null then
+          (select coalesce(sum(case when m.tipo='Venda' then m.valor_centavos
+                                     else -m.valor_centavos end),0)
+           from farmacia.movimentos_caixa m
+           where m.org_id=t.org_id and m.loja_id=t.loja_id and m.turno_id=t.id
+             and m.meio='Dinheiro' and m.tipo in ('Venda','Sangria','Estorno'))
+          >= t.limite_sangria_centavos
+        else false end as alerta_sangria
        from farmacia.turnos t join farmacia.usuarios u on u.id=t.operador_id
        where t.org_id=$1 and t.loja_id=$2
        order by t.estado asc, t.aberto_em desc limit 50`,
@@ -49,6 +58,10 @@ export async function viewPos(actor: Identity, loja: string): Promise<PosView> {
         v.total_centavos,v.prazo_minimo_dias,v.revisao_necessaria,v.revisao_estado,v.revisao_motivo,
         v.pagamentos,v.fiscal,v.versao,v.criado_em::text,u.nome as autor,
         coalesce(v.vendedor_codigo,u.codigo_vendedor) as vendedor_codigo,
+        case length(v.documento_consumidor)
+          when 11 then '***.***.***-' || right(v.documento_consumidor,2)
+          when 14 then '**.***.***/****-' || right(v.documento_consumidor,2)
+        end as documento_mascarado,
         v.tipo_operacao,v.convenio_id,v.repasse_centavos,v.troco_centavos
        from farmacia.vendas v join farmacia.usuarios u on u.id=v.criado_por
        where v.org_id=$1 and v.loja_id=$2

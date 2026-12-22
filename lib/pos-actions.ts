@@ -85,9 +85,9 @@ async function openShift(q: Store, c: PosInstruction<'abrirTurno'>) {
   );
   ensure(!open.length, 409, 'Já existe um turno aberto neste terminal.');
   const id = await q.insert(
-    `insert into farmacia.turnos(org_id,loja_id,terminal,operador_id,abertura_centavos)
-     values($1,$2,$3,$4,$5)`,
-    [...q.args, c.terminal, q.uid, c.aberturaCentavos],
+    `insert into farmacia.turnos(org_id,loja_id,terminal,operador_id,abertura_centavos,limite_sangria_centavos)
+     values($1,$2,$3,$4,$5,$6)`,
+    [...q.args, c.terminal, q.uid, c.aberturaCentavos, c.limiteSangriaCentavos ?? null],
   );
   return { id, resumo: 'Turno aberto · ' + c.terminal };
 }
@@ -307,6 +307,7 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
            revisao_por=case when $7='Aprovada' then revisao_por else null end,
            revisao_em=case when $7='Aprovada' then revisao_em else null end,
            revisao_motivo=case when $7='Aprovada' then revisao_motivo else null end,
+           documento_consumidor=case when $9 then $10 else documento_consumidor end,
            estado='Rascunho',versao=versao+1,atualizado_em=now()
        where id=$8`,
       [
@@ -318,6 +319,8 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
         needsReview,
         revisaoEstado,
         c.id,
+        c.documentoConsumidor !== undefined,
+        c.documentoConsumidor ?? null,
       ],
     );
     return {
@@ -348,8 +351,8 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
   }
 
   const id = await q.insert(
-    `insert into farmacia.vendas(org_id,loja_id,turno_id,cliente_id,vendedor_id,vendedor_codigo,tipo_operacao,convenio_id,repasse_centavos,itens,desconto_centavos,subtotal_centavos,total_centavos,prazo_minimo_dias,revisao_necessaria,revisao_estado,criado_por)
-     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+    `insert into farmacia.vendas(org_id,loja_id,turno_id,cliente_id,vendedor_id,vendedor_codigo,tipo_operacao,convenio_id,repasse_centavos,itens,desconto_centavos,subtotal_centavos,total_centavos,prazo_minimo_dias,revisao_necessaria,revisao_estado,criado_por,documento_consumidor)
+     values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
     [
       ...q.args,
       c.turno,
@@ -367,6 +370,7 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
       needsReview,
       revisaoEstado,
       q.uid,
+      c.documentoConsumidor ?? null,
     ],
   );
   return {

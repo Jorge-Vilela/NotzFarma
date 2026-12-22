@@ -2,6 +2,39 @@ import { ensure } from './server';
 import { type Instruction, type Item, type InputLot } from './stock-model';
 import { Store, availableLocation, fits, orderState } from './stock-query';
 import { parseInvoice } from './nfe';
+import { scope, transaction, type Identity } from './server';
+import { isManager, type InvoiceTarget } from './stock-model';
+
+export async function invoiceTarget(actor: Identity, xml: string): Promise<InvoiceTarget> {
+  const nota = parseInvoice(xml);
+  return transaction(async (db) => {
+    const access = await scope(db, actor);
+    const ids = access.branches.filter((b) => b.ativo && isManager(b.perfil)).map((b) => b.id);
+    const branch = (await db.query<{ id: string; nome: string }>(
+      'select id,nome from farmacia.lojas where org_id=$1 and cnpj=$2 and id=any($3::uuid[])',
+      [access.org, nota.dest, ids],
+    )).rows[0];
+    ensure(branch, 422, 'CNPJ destinatário ' + nota.dest + ' sem unidade ativa disponível para importação.');
+    const q = new Store(db, await scope(db, actor, branch.id));
+    const existing = (await q.rows<{ compra_id: string; deposito_id: string }>(
+      'select compra_id,deposito_id from farmacia.entradas where org_id=$1 and loja_id=$2 and chave=$3',
+      [...q.args, nota.chave],
+    ))[0];
+    const pedidos = await q.rows<InvoiceTarget['pedidos'][number]>(
+      `select c.id,c.numero::text from farmacia.compras c join farmacia.parceiros p on p.id=c.fornecedor_id
+       where c.org_id=$1 and c.loja_id=$2 and p.documento=$3 and
+       (case when $4::uuid is null then c.estado in ('Enviado','Parcial') else c.id=$4 end)
+       order by c.numero`, [...q.args, nota.emit, existing?.compra_id ?? null],
+    );
+    const depositos = await q.rows<InvoiceTarget['depositos'][number]>(
+      `select d.id,d.nome from farmacia.depositos d where d.org_id=$1 and d.loja_id=$2 and
+       (case when $3::uuid is null then d.ativo and d.tipo='Recebimento' and exists
+         (select 1 from farmacia.enderecos e where e.deposito_id=d.id and e.etiqueta is not null)
+        else d.id=$3 end) order by d.codigo`, [...q.args, existing?.deposito_id ?? null],
+    );
+    return { loja: branch.id, unidade: branch.nome, cnpj: nota.dest, razao: nota.razaoDest, pedidos, depositos };
+  });
+}
 
 export async function importXML(q: Store, c: Instruction<'xml'>) {
   const parsed = parseInvoice(c.xml);

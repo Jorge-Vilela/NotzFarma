@@ -152,6 +152,13 @@ export type ReportsView = {
   curvaABCDEFZ: CurveItem[];
   resumoCurva: Record<CurveClass, { produtos: number; faturamento_centavos: number }>;
   faltas: ShortageItem[];
+  falteiro: {
+    sku: string;
+    descricao: string;
+    quantidade: number;
+    registros: number;
+    ultimo_registro: string;
+  }[];
   transferencias: TransferRow[];
   vendedores: SellerUser[];
   enderecosRede: NetworkLocation[];

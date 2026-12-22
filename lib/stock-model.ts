@@ -20,6 +20,15 @@ export const paths = {
   medir: 'wms/conservacao-e-ocorrencias',
 };
 export const stockPath = 'gestao/estoque';
+export const invoiceTargetPath = 'gestao/destino-nfe';
+export type InvoiceTarget = {
+  loja: string;
+  unidade: string;
+  cnpj: string;
+  razao: string;
+  pedidos: { id: string; numero: string }[];
+  depositos: { id: string; nome: string }[];
+};
 export const ledgerPath = 'gestao/extrato-de-estoque';
 export const isManager = (r: Role) => r === 'Administrador' || r === 'Gestor';
 export function may(r: Role, action: keyof typeof paths) {

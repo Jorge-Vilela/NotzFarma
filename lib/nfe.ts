@@ -13,6 +13,7 @@ export function parseInvoice(xml: string) {
     items: Detail[] = [];
   let chave = '',
     dest = '',
+    razaoDest = '',
     emit = '',
     text = '',
     info = 0;
@@ -48,6 +49,7 @@ export function parseInvoice(xml: string) {
       if (emit) bad();
       emit = value;
     }
+    if (path.endsWith('/infNFe/dest/xNome')) razaoDest = value;
     const field = path.match(/\/infNFe\/det\/prod\/(cEAN|uCom|qCom|vUnCom)$/)?.[1] as
       keyof Detail | undefined;
     if (field) {
@@ -74,6 +76,7 @@ export function parseInvoice(xml: string) {
   return {
     chave,
     dest,
+    razaoDest,
     emit,
     items: items.map((d) => {
       const q = d.qCom ?? '',
