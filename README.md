@@ -1,6 +1,6 @@
 # NOTZFARMA
 
-Sistema local de gestão para farmácias, com aplicativos Windows de PDV, Estoque, Varejo e Administração. Consulte o [plano](PLANO-NOTZFARMA.md) e a [referência funcional INOVAFARMA](PROGRESSO.md#referência-funcional-inovafarma).
+Sistema local de gestão para farmácias, com 3 aplicativos Windows dedicados: **NOTZFARMA - PDV** (balconista e caixa), **NOTZFARMA - VAREJO** (operação de varejo, estoque e burocracia) e **NOTZFARMA - ADMIN** (exclusivo do dono e gerente). Consulte o [plano](PLANO-NOTZFARMA.md) e a [matriz funcional do NOTZFARMA](PROGRESSO.md#matriz-funcional-do-notzfarma).
 
 ## Começar no Windows
 

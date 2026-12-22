@@ -67,9 +67,9 @@ Pendências para etapas seguintes. Integração real com TEF/Pix e emissão fisc
 
 Implementação nas migrações `supabase/migrations/20261221210000_gestao_vendedores_transferencias_curva.sql` e `supabase/migrations/20261221220000_gestao_completo.sql`, backend em `lib/gestao-*.ts` e `lib/gestao-pro-*.ts`, telas em `app/Gestao.tsx`, `app/GestaoPro.tsx`, `app/Pos.tsx` e `app/Panel.tsx`, e empacotador Electron em `desktop/main.cjs` e `scripts/build-desktop.mjs`.
 
-## Referência funcional INOVAFARMA
+## Matriz funcional do NOTZFARMA
 
-O INOVAFARMA é a referência principal para os quatro módulos do NOTZFARMA. Consulte as áreas de venda, compra, estoque, financeiro, gestão e fiscal no [site oficial](https://www.inovafarma.com.br/). No PDV, Atendimento 1 e Atendimento 2 permitem alternar entre dois cupons durante a sessão. Salve uma pré-venda antes de sair da tela para conservar o pedido. A tabela registra a cobertura local levantada anteriormente.
+O NOTZFARMA organiza toda a operação da farmácia em três módulos desktop independentes (**PDV**, **Varejo / Estoque** e **Admin**), compartilhando o mesmo banco de dados local. No PDV, Atendimento 1 e Atendimento 2 permitem alternar entre dois cupons durante a sessão. Salve uma pré-venda antes de sair da tela para conservar o pedido. A tabela registra a cobertura local por área.
 
 | Área | Disponível para demonstrar | Falta implementar ou validar |
 | --- | --- | --- |
