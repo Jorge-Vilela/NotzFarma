@@ -764,23 +764,12 @@ export default function PosArea({
             </div>
             <span
               className={
-                'inf-pdv-status ' + (!activeShift ? 'closed' : cart.length ? 'busy' : '')
+                'inf-pdv-status ' + (!activeShift ? 'closed' : cart.length ? 'selling' : '')
               }
             >
               {!activeShift ? 'CAIXA FECHADO' : cart.length ? 'EM ATENDIMENTO' : 'CAIXA LIVRE'}
             </span>
           </div>
-          {cart.length > 0 && (
-            <div className="inf-last-item">
-              <span>
-                ÚLTIMO ITEM: <strong>{cart[cart.length - 1].descricao}</strong> ({cart[cart.length - 1].embalagem})
-              </span>
-              <strong>
-                {cart[cart.length - 1].quantidade} x {money(cart[cart.length - 1].precoCentavos)} ={' '}
-                {money(cart[cart.length - 1].quantidade * cart[cart.length - 1].precoCentavos)}
-              </strong>
-            </div>
-          )}
           <div className="pdv-grid">
           <section className="card">
             <form className="pdv-bar" onSubmit={addToCart}>
