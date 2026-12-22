@@ -686,16 +686,21 @@ export default function PosArea({
                   }
                   setError('');
                   setPreSaleNum('');
-                  if (found.estado === 'Rascunho') {
-                    void send('reservar', { venda: found.id, versao: found.versao }, `Pré-venda #${found.numero} reservada. Clique em Receber.`);
-                  } else {
-                    setActiveSale(found);
-                    setMeio1('Dinheiro');
-                    setValor1((found.total_centavos / 100).toFixed(2));
-                    setValor2('');
-                    setSimFiscal('aprovar');
-                    setModal('pagar');
-                  }
+                  setCart(
+                    found.itens.map((it) => ({
+                      ean: it.ean,
+                      descricao: it.descricao,
+                      embalagem: it.embalagem,
+                      precoCentavos: it.preco_centavos,
+                      quantidade: it.quantidade,
+                      descontoPct: 0,
+                      descontoCentavos: 0,
+                    })),
+                  );
+                  if (found.vendedor_codigo) setVendedorCodigo(found.vendedor_codigo);
+                  if (found.convenio_id) setConvenioId(found.convenio_id);
+                  if (found.desconto_centavos > 0) setDesconto((found.desconto_centavos / 100).toFixed(2));
+                  done(`Pré-venda #${found.numero} carregada no cupom.`);
                 }}
               >
                 <input
@@ -840,11 +845,14 @@ export default function PosArea({
           <section className="card">
             <form className="pdv-bar" onSubmit={addToCart}>
               <label className="field">
-                <span>Código de barras (EAN), SKU ou Produto [F1]</span>
+                <span>
+                  Código de barras (EAN), SKU ou Produto [F1]{' '}
+                  {scanInput.trim() ? '· Aperte ENTER para adicionar' : ''}
+                </span>
                 <input
                   ref={scanRef}
                   list="pdv-precos-list"
-                  placeholder="Bipe o código de barras ou digite o produto e aperte Enter"
+                  placeholder="Bipe o código de barras ou digite o produto e aperte ENTER"
                   value={scanInput}
                   onChange={(e) => setScanInput(e.target.value)}
                 />
@@ -868,7 +876,7 @@ export default function PosArea({
               </label>
               <button type="submit" className="btn primary" disabled={!pos.precos.length}>
                 <Plus size={15} />
-                Adicionar
+                Adicionar [Enter]
               </button>
             </form>
             <div className="table-scroll">
@@ -918,11 +926,72 @@ export default function PosArea({
                   ))}
                 </tbody>
               </table>
-              {!cart.length && (
-                <div className="empty">
-                  Cupom vazio. Bipe ou digite um produto acima e aperte Enter para incluir itens.
-                </div>
-              )}
+              {!cart.length && (() => {
+                const openPreSales = pos.vendas.filter(
+                  (v) => v.tipo_operacao === 'Pré-venda' && ['Rascunho', 'Reservada', 'Separada'].includes(v.estado),
+                );
+                if (!openPreSales.length) {
+                  return (
+                    <div className="empty">
+                      Cupom vazio. Bipe ou digite um produto acima e <strong>aperte ENTER</strong> para adicionar.
+                    </div>
+                  );
+                }
+                return (
+                  <div style={{ padding: '10px 12px' }}>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: '#0a3644', marginBottom: 6 }}>
+                      PRÉ-VENDAS EM ABERTO (clique para carregar no cupom ou bipe um item acima e aperte ENTER):
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {openPreSales.map((pv) => (
+                        <div
+                          key={pv.id}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            padding: '6px 8px',
+                            background: '#f3f7f8',
+                            border: '1px solid #bdd0d4',
+                            borderRadius: 2,
+                          }}
+                        >
+                          <div>
+                            <strong>Pré-venda #{pv.numero}</strong>
+                            {pv.vendedor_codigo ? ` · Vend. ${pv.vendedor_codigo}` : ''} —{' '}
+                            {pv.itens.map((i) => `${i.quantidade}x ${i.descricao}`).join(', ')}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <strong>{money(pv.total_centavos)}</strong>
+                            <button
+                              type="button"
+                              className="btn primary"
+                              onClick={() => {
+                                setCart(
+                                  pv.itens.map((it) => ({
+                                    ean: it.ean,
+                                    descricao: it.descricao,
+                                    embalagem: it.embalagem,
+                                    precoCentavos: it.preco_centavos,
+                                    quantidade: it.quantidade,
+                                    descontoPct: 0,
+                                    descontoCentavos: 0,
+                                  })),
+                                );
+                                if (pv.vendedor_codigo) setVendedorCodigo(pv.vendedor_codigo);
+                                if (pv.convenio_id) setConvenioId(pv.convenio_id);
+                                if (pv.desconto_centavos > 0) setDesconto((pv.desconto_centavos / 100).toFixed(2));
+                              }}
+                            >
+                              Abrir no cupom
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </section>
 
@@ -1521,6 +1590,9 @@ export default function PosArea({
                       </div>
                       <strong>{money(net)}</strong>
                     </div>
+                    <p style={{ fontSize: 12, color: '#0f766e', fontWeight: 600, marginTop: 6 }}>
+                      Aperte ENTER para confirmar e incluir este item no cupom.
+                    </p>
                   </>
                 );
               })()}
