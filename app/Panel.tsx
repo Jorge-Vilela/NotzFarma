@@ -166,6 +166,7 @@ export default function Panel({
 }) {
   const { current, branches, companies, user, depots, members, log } = view;
   const [mode] = useState<DesktopMode>(() => detectDesktopMode());
+  const [turnoId, setTurnoId] = useState('');
   const [page, setPage] = useState<Page>('painel');
   const [section, setSection] = useState<Section | null>(() => (mode === 'estoque' ? 'saldos' : null));
   const [posSection, setPosSection] = useState<PosSection | null>(() => (mode === 'pdv' ? 'pdv' : null));
@@ -202,9 +203,9 @@ export default function Panel({
     mode === 'all'
       ? true
       : mode === 'estoque'
-        ? s === 'transferencias' || s === 'faltas'
+        ? s === 'transferencias' || s === 'faltas' || s === 'falteiro'
         : mode === 'gestao'
-          ? s === 'vendas' || s === 'curva' || s === 'faltas'
+          ? s === 'vendas' || s === 'curva' || s === 'faltas' || s === 'falteiro'
           : mode === 'admin'
             ? s === 'vendedores'
             : false,
@@ -218,7 +219,7 @@ export default function Panel({
           : true;
     if (!permOk) return false;
     if (mode === 'all' || mode === 'estoque') return true;
-    if (mode === 'gestao') return s === 'produtos' || s === 'parceiros';
+    if (mode === 'gestao' || mode === 'admin') return true;
     return false;
   });
   const [edit, setEdit] = useState<Edit | null>(null);
@@ -516,9 +517,9 @@ export default function Panel({
     {
       label: 'Movimentações',
       items: [
-        { label: 'Frente de Caixa / PDV (F2)', run: () => openTarget({ pos: 'pdv' }) },
+        { label: 'Frente de Caixa / PDV', run: () => openTarget({ pos: 'pdv' }) },
         { label: 'Caixa e Turnos (Sangria/Fechamento)', run: () => openTarget({ pos: 'caixa' }) },
-        { label: 'Entrada de Notas (Importar XML)', run: () => openTarget({ stock: 'receber' }) },
+        { label: 'Entrada de Notas (Importar XML)', show: inventory.includes('receber'), run: () => openTarget({ stock: 'receber' }) },
         { label: 'Pedidos de Compra', run: () => openTarget({ stock: 'compras' }), show: canManage },
         { label: 'Transferências entre Filiais/Depósitos', run: () => openTarget({ gestao: 'transferencias' }) },
         { label: 'Balanço / Inventário e Devoluções', run: () => openTarget({ pos: 'inventario' }) },
@@ -542,8 +543,9 @@ export default function Panel({
       items: [
         { label: 'Pedidos de Compra', run: () => openTarget({ stock: 'compras' }), show: canManage },
         { label: 'Cotações B2B (Fornecedores)', run: () => openTarget({ extra: 'cotacoes' }), show: canManage },
-        { label: 'Entrada de Notas (Importar XML NF-e)', run: () => openTarget({ stock: 'receber' }) },
+        { label: 'Entrada de Notas (Importar XML NF-e)', show: inventory.includes('receber'), run: () => openTarget({ stock: 'receber' }) },
         { label: 'Faltas / Sugestão de Compra', run: () => openTarget({ gestao: 'faltas' }) },
+        { label: 'Falteiro do balcão', run: () => openTarget({ gestao: 'falteiro' }) },
       ],
     },
     {
@@ -781,7 +783,7 @@ export default function Panel({
               )}
             </div>
             <div className="inf-toolbar">
-              {quickToolbar.map((b) => (
+              {quickToolbar.filter((b) => b.label !== 'Notas XML' || inventory.includes('receber')).map((b) => (
                 <button
                   key={b.label}
                   type="button"
@@ -885,6 +887,8 @@ export default function Panel({
           ) : posSection ? (
             <PosArea
               key={posSection + current.perfil}
+              turnoId={turnoId}
+              setTurnoId={setTurnoId}
               view={view}
               section={posSection}
               expire={clear}
@@ -996,46 +1000,7 @@ export default function Panel({
                       />
                     )}
                   </div>
-                  <div className="overview">
-                    <section className="card">
-                      <div className="card-heading">
-                        <h2>Depósitos da filial</h2>
-                        <button className="link" onClick={() => go('deposito')}>
-                          Ver todos
-                          <ArrowRight />
-                        </button>
-                      </div>
-                      <Table
-                        columns={['Depósito', 'Código', 'Situação']}
-                        empty={depots.length ? '' : 'Nenhum depósito cadastrado.'}
-                      >
-                        {depots.slice(0, 5).map((d) => (
-                          <tr key={d.id}>
-                            <td>
-                              <div className="flex items-center gap-3">
-                                <span className="symbol">
-                                  <Warehouse />
-                                </span>
-                                <div>
-                                  <strong>{d.nome}</strong>
-                                  {d.nome !== d.tipo && <small>{d.tipo}</small>}
-                                </div>
-                              </div>
-                            </td>
-                            <td>{d.codigo}</td>
-                            <td>
-                              <Status active={d.ativo} />
-                            </td>
-                          </tr>
-                        ))}
-                      </Table>
-                      {canManage && (
-                        <button className="add-row" onClick={() => create('deposito')}>
-                          <Plus />
-                          Adicionar depósito
-                        </button>
-                      )}
-                    </section>
+                  <div>
                     <section className="card">
                       <div className="card-heading">
                         <h2>Atividade recente</h2>

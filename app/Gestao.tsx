@@ -27,6 +27,7 @@ export const gestaoSections = {
   vendas: { name: 'Vendas e vendedores', icon: TrendingUp },
   curva: { name: 'Curvas ABCDEFZ', icon: BarChart3 },
   faltas: { name: 'Faltas de estoque', icon: AlertTriangle },
+  falteiro: { name: 'Falteiro do balcão', icon: AlertTriangle },
   transferencias: { name: 'Transferências', icon: ArrowLeftRight },
   vendedores: { name: 'Códigos de vendedor', icon: UserCheck },
 };
@@ -47,7 +48,10 @@ function when(date: string, v: View) {
 }
 
 function downloadCSV(filename: string, headers: string[], rows: (string | number)[][]) {
-  const esc = (v: string | number) => '"' + String(v).replace(/"/g, '""') + '"';
+  const esc = (v: string | number) => {
+    const prefix = typeof v === 'string' && /^\s*[=+@-]/.test(v) ? "'" : '';
+    return '"' + prefix + String(v).replace(/"/g, '""') + '"';
+  };
   const csv = [headers.map(esc).join(';'), ...rows.map((r) => r.map(esc).join(';'))].join('\n');
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
@@ -76,6 +80,11 @@ export default function GestaoArea({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [inicio, setInicio] = useState('');
+  const [diaFalteiro, setDiaFalteiro] = useState(() =>
+    new Date().toLocaleDateString('sv-SE', { timeZone: view.current.fuso }),
+  );
+  const [diaCarregado, setDiaCarregado] = useState('');
+  const [atualizacao, setAtualizacao] = useState(0);
   const [fim, setFim] = useState('');
   const [vendedorFiltro, setVendedorFiltro] = useState('');
   const [curvaFiltro, setCurvaFiltro] = useState<string>('');
@@ -98,9 +107,10 @@ export default function GestaoArea({
     const qs = new URLSearchParams({ lojaId });
     if (inicio) qs.set('inicio', inicio);
     if (fim) qs.set('fim', fim);
+    if (section === 'falteiro') qs.set('diaFalteiro', diaFalteiro);
     if (vendedorFiltro.trim()) qs.set('vendedor', vendedorFiltro.trim());
     return qs.toString();
-  }, [lojaId, inicio, fim, vendedorFiltro]);
+  }, [lojaId, inicio, fim, vendedorFiltro, section, diaFalteiro]);
 
   const reload = useCallback(async () => {
     try {
@@ -126,6 +136,7 @@ export default function GestaoArea({
       .then(([r, s]) => {
         if (!alive) return;
         setRep(r);
+        setDiaCarregado(diaFalteiro);
         setStock(s);
         setError('');
       })
@@ -137,7 +148,7 @@ export default function GestaoArea({
     return () => {
       alive = false;
     };
-  }, [buildQuery, lojaId, expire]);
+  }, [buildQuery, lojaId, expire, diaFalteiro, atualizacao]);
 
   async function send(acao: GestaoAction, payload: Record<string, unknown>) {
     setBusy(true);
@@ -250,6 +261,22 @@ export default function GestaoArea({
                   ]),
                 )
               }
+            >
+              <Download size={15} />
+              Exportar CSV
+            </button>
+          )}
+          {section === 'falteiro' && (
+            <button className="btn ghost"
+              disabled={diaCarregado !== diaFalteiro || !rep.falteiro.length}
+              onClick={() => downloadCSV(
+                'falteiro-' + diaFalteiro + '.csv',
+                ['Filial', 'Dia', 'SKU', 'Produto', 'Registros', 'Unidades', 'Última falta'],
+                rep.falteiro.map((f) => [
+                  view.current.nome, diaFalteiro, f.sku, f.descricao, f.registros,
+                  f.quantidade, when(f.ultimo_registro, view),
+                ]),
+              )}
             >
               <Download size={15} />
               Exportar CSV
@@ -531,6 +558,44 @@ export default function GestaoArea({
             </table>
             {!curveRows.length && <div className="empty">Nenhum produto nesta faixa de curva.</div>}
           </div>
+        </section>
+      )}
+
+      {section === 'falteiro' && (
+        <section className="card directory">
+          <div className="filters">
+            <label className="field">
+              <span>Dia das faltas</span>
+              <input type="date" value={diaFalteiro}
+                onChange={(e) => { if (e.target.value) setDiaFalteiro(e.target.value); }} />
+            </label>
+            <button className="btn ghost" onClick={() => setAtualizacao((n) => n + 1)}>
+              Atualizar relatório
+            </button>
+          </div>
+          {diaCarregado !== diaFalteiro ? (
+            <div className="empty">{error ? 'Dia indisponível.' : 'Buscando faltas…'}</div>
+          ) : rep.falteiro.length ? (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr><th>Produto</th><th>Registros</th><th>Unidades solicitadas</th><th>Última falta</th></tr>
+                </thead>
+                <tbody>
+                  {rep.falteiro.map((f) => (
+                    <tr key={f.sku}>
+                      <td><strong>{f.descricao}</strong><small>{f.sku}</small></td>
+                      <td>{f.registros}</td>
+                      <td><strong>{f.quantidade} un</strong></td>
+                      <td>{when(f.ultimo_registro, view)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="empty">Nenhuma falta registrada no balcão desta filial no dia selecionado.</div>
+          )}
         </section>
       )}
 

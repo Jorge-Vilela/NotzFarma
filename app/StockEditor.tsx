@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { CircleAlert, LoaderCircle, X, Plus, Trash2 } from 'lucide-react';
-import { paths, type Stock, type StockCommand } from '@/lib/stock-model';
+import { invoiceTargetPath, type InvoiceTarget, paths, type Stock, type StockCommand } from '@/lib/stock-model';
 import type { View } from '@/lib/model';
 import { api, RequestError } from './common';
 
@@ -105,6 +105,21 @@ export default function StockEditor({
       p.ean,
   ]);
   const active = view.depots.filter((d) => d.ativo);
+  const [target, setTarget] = useState<InvoiceTarget>();
+  const revision = useRef(0);
+  async function identify(file?: File) {
+    const version = ++revision.current;
+    setTarget(undefined);
+    setError('');
+    if (!file) return;
+    try {
+      if (file.size > 1048576) throw Error('Selecione um XML de até 1 MB.');
+      const result = await api<InvoiceTarget>(invoiceTargetPath, { xml: await file.text() });
+      if (version === revision.current) setTarget(result);
+    } catch (err) {
+      if (version === revision.current) setError((err as Error).message);
+    }
+  }
   const reason = (
     <label>
       Justificativa
@@ -307,24 +322,18 @@ export default function StockEditor({
       case 'xml':
         return (
           <>
-            <small>Destinatário · {data.cnpj || 'Defina o CNPJ antes de importar.'}</small>
-            {select(
-              'Pedido enviado',
-              'compra',
-              data.compras
-                .filter((o) => ['Enviado', 'Parcial', 'Recebido'].includes(o.estado))
-                .map((o) => [o.id, '#' + o.numero + ' · ' + o.fornecedor + ' · ' + o.estado]),
-              id,
-            )}
-            {select(
-              'Depósito de recebimento',
-              'deposito',
-              active.filter((d) => d.tipo === 'Recebimento').map((d) => [d.id, d.nome]),
-            )}
             <label>
               XML da NF-e (até 1 MB)
-              <input type="file" name="arquivo" accept=".xml,application/xml,text/xml" required />
+              <input type="file" name="arquivo" accept=".xml,application/xml,text/xml" required
+                disabled={busy} onChange={(e) => void identify(e.target.files?.[0])} />
             </label>
+            {target && <>
+              <p><strong>{target.razao || target.unidade}</strong> · CNPJ {target.cnpj}<br />
+                Unidade de entrada · {target.unidade}</p>
+              {select('Pedido enviado', 'compra', target.pedidos.map((o) => [o.id, '#' + o.numero]), id)}
+              {!target.pedidos.length && <p>Verifique o pedido enviado ao fornecedor nesta unidade.</p>}
+              {!target.depositos.length && <p>Cadastre um endereço de recebimento na unidade destinatária.</p>}
+            </>}
             <small>
               A importação compara os itens com o pedido. O estoque só muda após conferência e aceite.
             </small>
@@ -488,7 +497,7 @@ export default function StockEditor({
         const file = f.get('arquivo') as File;
         if (file.size > 1048576 || !file.name.toLowerCase().endsWith('.xml'))
           throw Error('Escolha um arquivo XML de até 1 MB.');
-        return { acao: action, compra: v('compra'), deposito: v('deposito'), xml: await file.text() };
+        return { acao: action, compra: v('compra'), deposito: target!.depositos[0].id, xml: await file.text() };
       }
       case 'contar':
         return {
@@ -531,11 +540,11 @@ export default function StockEditor({
         content = JSON.stringify(body);
       if (content !== attempt.current.content) attempt.current = { content, key: crypto.randomUUID() };
       const response = await api<{ resumo: string }>(
-        paths[action] + '?lojaId=' + view.current.id,
+        paths[action] + '?lojaId=' + (action === 'xml' ? target!.loja : view.current.id),
         body,
         attempt.current.key,
       );
-      done(response.resumo);
+      done(action === 'xml' ? response.resumo + ' · ' + target!.unidade : response.resumo);
     } catch (err) {
       if (err instanceof RequestError && err.status === 401) expire(err.message);
       else {
@@ -589,7 +598,7 @@ export default function StockEditor({
           <button type="button" className="btn secondary" disabled={busy} onClick={close}>
             Cancelar
           </button>
-          <button className="btn primary" disabled={busy}>
+          <button className="btn primary" disabled={busy || (action === 'xml' && (!target?.pedidos.length || !target.depositos.length))}>
             {busy ? (
               <LoaderCircle className="spin" />
             ) : action === 'contar' ? (

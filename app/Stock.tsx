@@ -268,9 +268,7 @@ function Content({ data: d, view, section, expire, done }: Props & { data: Stock
     parceiros: { action: 'parceiro', title: 'Novo parceiro' },
     compras: { action: 'compra', title: 'Novo pedido' },
     mapa: { action: 'endereco', title: 'Novo endereço' },
-    receber: !d.cnpj
-      ? { action: 'destinatario', title: 'Definir CNPJ' }
-      : { action: 'xml', title: 'Importar XML' },
+    receber: { action: 'xml', title: 'Importar XML' },
     saldos: { action: 'bloquear', title: 'Bloquear lote' },
     qualidade:
       tab === 1
@@ -568,6 +566,7 @@ function Content({ data: d, view, section, expire, done }: Props & { data: Stock
             {view.current.empresa} · {view.current.nome}
           </p>
         </div>
+        {section === 'receber' && !d.cnpj && action('destinatario', 'Definir CNPJ')}
         {may(role, head.action) && (
           <button className="btn primary" onClick={() => setTask(head)}>
             <Plus />
@@ -586,11 +585,7 @@ function Content({ data: d, view, section, expire, done }: Props & { data: Stock
       {section === 'receber' && manager && (
         <div className="info">
           <Truck />{' '}
-          {d.cnpj
-            ? 'Destinatário ' +
-              d.cnpj +
-              ' · Importe a nota, peça a conferência ao operador e revise as quantidades.'
-            : 'Defina o CNPJ da filial como administrador antes da primeira importação.'}
+          O CNPJ do destinatário no XML identifica a unidade de entrada. A conferência e o aceite acontecem nessa unidade.
         </div>
       )}
       {section === 'mapa' && (

@@ -22,14 +22,23 @@ function Login({ onLogin, notice }: { onLogin: (data: View) => void; notice: str
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(notice);
+  const [keepDay, setKeepDay] = useState(true);
+  const [savedEmail, setSavedEmail] = useState(() =>
+    typeof window !== 'undefined' ? localStorage.getItem('nf_last_email') || '' : '',
+  );
   const help = useRef<HTMLDialogElement>(null);
   async function login(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
+    const email = String(form.get('email') || '').trim();
+    const senha = String(form.get('senha') || '');
     setBusy(true);
     setError('');
     try {
-      onLogin(await api<View>('entrar', Object.fromEntries(form)));
+      const data = await api<View>('entrar', { email, senha, manterDia: keepDay });
+      if (keepDay && email) localStorage.setItem('nf_last_email', email);
+      else localStorage.removeItem('nf_last_email');
+      onLogin(data);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -53,6 +62,8 @@ function Login({ onLogin, notice }: { onLogin: (data: View) => void; notice: str
               type="email"
               required
               name="email"
+              value={savedEmail}
+              onChange={(e) => setSavedEmail(e.target.value)}
               placeholder="seu@email.com"
               autoComplete="username"
               maxLength={150}
@@ -78,6 +89,23 @@ function Login({ onLogin, notice }: { onLogin: (data: View) => void; notice: str
               {visible ? <EyeOff /> : <Eye />}
             </button>
           </div>
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12,
+              margin: '4px 0 6px',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={keepDay}
+              onChange={(e) => setKeepDay(e.target.checked)}
+            />
+            <span>Manter conectado até o fim do dia nos 4 aplicativos</span>
+          </label>
           {error && (
             <p className="warning" role="alert">
               <CircleAlert />

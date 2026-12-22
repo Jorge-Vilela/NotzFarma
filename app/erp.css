@@ -682,6 +682,10 @@ body {
 }
 
 @media print {
+  .pos-area > :not(.thermal-receipt),
+  .content:has(.thermal-receipt) > :not(.pos-area) {
+    display: none !important;
+  }
   .side,
   .top,
   .inf-menubar,

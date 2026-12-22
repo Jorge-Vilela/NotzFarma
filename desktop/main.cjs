@@ -5,6 +5,9 @@ const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
 
+// Compartilha a mesma pasta de sessão/cookies entre os 4 executáveis (PDV, VAREJO, ESTOQUE, ADMIN).
+app.setPath('userData', path.join(app.getPath('appData'), 'NotzFarma-Session'));
+
 const cfgPath = path.join(__dirname, 'app-config.json');
 const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, ''));
 const BASE_URL = (cfg.serverUrl || 'http://127.0.0.1:3000').replace(/\/+$/, '');
