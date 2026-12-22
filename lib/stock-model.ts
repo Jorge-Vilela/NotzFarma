@@ -121,6 +121,7 @@ export const stockCommand = z.discriminatedUnion('acao', [
     entrada: id,
     endereco: txt,
     itens: z.array(reading).min(1).max(300),
+    forcar: z.boolean().optional(),
   }),
   z.strictObject({
     acao: z.literal('aceitar'),

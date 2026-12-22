@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { scope, ensure, transaction, type Identity } from './server';
 import { Store } from './stock-query';
 import {
+  isManager,
   may,
   paths,
   stockCommand,
@@ -279,7 +280,8 @@ export async function stockRun(
   const org = await transaction(async (db) => (await scope(db, actor, loja)).org);
   return transaction(async (db) => {
     const s = await scope(db, actor, loja);
-    ensure(s.org === org && may(s.current.perfil, c.acao));
+    const canForceCount = c.acao === 'contar' && Boolean(c.forcar) && isManager(s.current.perfil);
+    ensure(s.org === org && (may(s.current.perfil, c.acao) || canForceCount));
     const q = new Store(db, s),
       keys = [org, q.uid, 'estoque/' + c.acao, key];
     const [saved] = await q.rows<{ hash_payload: string; resultado: unknown }>(

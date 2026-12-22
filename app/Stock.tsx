@@ -467,11 +467,9 @@ function Content({ data: d, view, section, expire, done }: Props & { data: Stock
             manager
               ? e.estado === 'Aguardando aceite'
                 ? action('aceitar', 'Revisar entrada', e.id, 'Revisar')
-                : e.estado === 'Recontagem'
-                  ? 'Outro operador'
-                  : e.estado === 'Conferência'
-                    ? 'Aguarda operador'
-                    : '—'
+                : e.estado === 'Conferência' || e.estado === 'Recontagem'
+                  ? action('contar', 'Conferir entrada', e.id, 'Conferir')
+                  : '—'
               : action('contar', 'Conferência cega', e.id, 'Conferir'),
           ]);
         }

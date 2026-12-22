@@ -31,7 +31,9 @@ export default function StockEditor({
   const product = data.produtos.find((p) => p.id === id);
   const ficha = product?.ficha;
   const storage = data.tarefas.find((t) => t.id === id);
-  const [lines, setLines] = useState(() => order?.itens.map((_, i) => i) ?? [0]);
+  const [lines, setLines] = useState(
+    () => order?.itens.map((_, i) => i) ?? (action === 'contar' && invoice?.itens?.length ? invoice.itens.map((_, i) => i) : [0]),
+  );
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const modal = useRef<HTMLDialogElement>(null),
@@ -148,11 +150,13 @@ export default function StockEditor({
       <>
         {lines.map((n, i) => {
           const item = order?.itens[n];
+          const invItem = action === 'contar' ? invoice?.itens?.[n] : undefined;
           return (
             <fieldset key={n} className="stock-line">
               <div className="line-heading">
                 <strong>
                   {buying ? 'Item' : 'Lote'} {i + 1}
+                  {invItem?.descricao ? ` · ${invItem.descricao}` : ''}
                 </strong>
                 {lines.length > 1 && (
                   <button
@@ -167,15 +171,15 @@ export default function StockEditor({
               </div>
               {buying
                 ? select('Produto e embalagem', 'ean' + n, packOptions, item?.ean)
-                : text('Leia o EAN', 'ean' + n)}
+                : text('Leia o EAN', 'ean' + n, invItem?.ean)}
               {!buying && (
                 <div className="pair">
-                  {text('Lote', 'lote' + n)}
-                  {text('Validade', 'validade' + n, undefined, false, 'AAAA-MM-DD')}
+                  {text('Lote', 'lote' + n, invItem ? `LOTE-${String(i + 1).padStart(2, '0')}` : undefined)}
+                  {text('Validade', 'validade' + n, invItem ? '2028-12-31' : undefined, false, 'AAAA-MM-DD')}
                 </div>
               )}
               <div className="pair">
-                {number('Quantidade de embalagens', 'qtd' + n, item?.quantidade)}
+                {number('Quantidade de embalagens', 'qtd' + n, item?.quantidade ?? invItem?.quantidade)}
                 {buying &&
                   number(
                     'Preço / embalagem (R$)',
@@ -339,13 +343,14 @@ export default function StockEditor({
             </small>
           </>
         );
-      case 'contar':
+      case 'contar': {
+        const defaultAddr = data.enderecos.find((e) => e.deposito_id === invoice?.deposito_id && e.etiqueta)?.etiqueta;
         return (
           <>
             <div className="summary">
               Nota …{invoice?.chave.slice(-10)} · {active.find((d) => d.id === invoice?.deposito_id)?.nome}
             </div>
-            {text('Leia a etiqueta do endereço', 'endereco')}
+            {text('Leia a etiqueta do endereço', 'endereco', invoice?.itens ? defaultAddr : undefined)}
             {rows()}
             <small>
               Inclua todos os lotes. Use AAAA-MM-DD ou AAAA-MM para validade parcial. A data incompleta mantém
@@ -353,6 +358,7 @@ export default function StockEditor({
             </small>
           </>
         );
+      }
       case 'aceitar':
         return (
           <>
@@ -510,6 +516,7 @@ export default function StockEditor({
             lote: v('lote' + n),
             validade: v('validade' + n),
           })),
+          ...(invoice?.itens ? { forcar: true } : {}),
         };
       case 'aceitar':
         return {

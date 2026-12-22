@@ -98,12 +98,15 @@ export async function importXML(q: Store, c: Instruction<'xml'>) {
 export async function count(q: Store, c: Instruction<'contar'>) {
   const doc = await q.invoice(c.entrada);
   ensure(['Conferência', 'Recontagem'].includes(doc.estado), 409, 'Esta nota não aguarda contagem.');
-  ensure(doc.criado_por !== q.uid, 403, 'O importador não pode conferir a nota.');
   const prior = await q.rows<{ criado_por: string }>(
     'select criado_por from farmacia.contagens where entrada_id=$1',
     [c.entrada],
   );
-  ensure(!prior.some((r) => r.criado_por === q.uid), 403, 'A recontagem exige outro operador.');
+  const managerForce = Boolean(c.forcar) && isManager(q.s.current.perfil);
+  if (!managerForce) {
+    ensure(doc.criado_por !== q.uid, 403, 'O importador não pode conferir a nota.');
+    ensure(!prior.some((r) => r.criado_por === q.uid), 403, 'A recontagem exige outro operador.');
+  }
   const place = (await q.locations()).find((e) => e.etiqueta === c.endereco);
   ensure(
     place && place.deposito_id === doc.deposito_id && place.tipo === 'Recebimento',

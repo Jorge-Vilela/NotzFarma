@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Documento sintético para teste local de importação de NF-e. Sem valor fiscal. -->
+<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+  <infNFe Id="NFe23261290000000000101550010000000021000000027" versao="4.00">
+    <emit>
+      <CNPJ>90000000000101</CNPJ>
+      <xNome>Distribuidora Modelo</xNome>
+    </emit>
+    <dest>
+      <CNPJ>90000000000202</CNPJ>
+      <xNome>Farmacia RedeMed - Filial Centro</xNome>
+    </dest>
+    <det nItem="1">
+      <prod>
+        <cProd>MED-DIP1G</cProd>
+        <cEAN>7896714200125</cEAN>
+        <xProd>Dipirona 1g Neo Quimica</xProd>
+        <uCom>CX</uCom>
+        <qCom>120.0000</qCom>
+        <vUnCom>4.500000</vUnCom>
+      </prod>
+    </det>
+    <det nItem="2">
+      <prod>
+        <cProd>MED-NEOSORO</cProd>
+        <cEAN>7896004712345</cEAN>
+        <xProd>Neosoro Solucao Nasal 30 mL</xProd>
+        <uCom>FR</uCom>
+        <qCom>300.0000</qCom>
+        <vUnCom>3.200000</vUnCom>
+      </prod>
+    </det>
+    <det nItem="3">
+      <prod>
+        <cProd>MED-SINV20</cProd>
+        <cEAN>7897595620200</cEAN>
+        <xProd>Sinvastatina 20mg Sandoz</xProd>
+        <uCom>CX</uCom>
+        <qCom>25.0000</qCom>
+        <vUnCom>18.900000</vUnCom>
+      </prod>
+    </det>
+  </infNFe>
+</NFe>
