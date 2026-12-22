@@ -11,7 +11,7 @@ const cli = (...args) =>
     windowsHide: true,
   });
 const omit =
-  'realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor';
+  'realtime,storage-api,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor';
 // Solicita loopback para este projeto. Algumas versões do Docker Desktop
 // publicam portas em todas as interfaces mesmo com a opção na bridge.
 const bridge = 'notzfarma_loopback';
@@ -63,7 +63,7 @@ async function seed(label, people, lojas) {
   const main = people[0][1];
   const existing = (await db.query('select id from farmacia.usuarios where email=$1', [main])).rows[0];
   if (existing) {
-    if (process.argv.includes('--nova-senha') && main === 'jorge@notzfarma.test') {
+    if (process.argv.includes('--nova-senha') && main === 'jorge.vilela2006@gmail.com') {
       const password = newPassword();
       const { error } = await admin.updateUserById(existing.id, { password });
       if (error) throw error;
@@ -129,7 +129,7 @@ async function seed(label, people, lojas) {
       }
     }
     await db.query('commit');
-    if (main === 'jorge@notzfarma.test') console.log('Acesso local:', main, users[0].password);
+    if (main === 'jorge.vilela2006@gmail.com') console.log('Acesso local:', main, users[0].password);
   } catch (e) {
     await db.query('rollback');
     throw e;
@@ -139,7 +139,7 @@ try {
   await seed(
     'Farmácia Horizonte',
     [
-      ['Jorge Vilela', 'jorge@notzfarma.test', 'Administrador'],
+      ['Jorge Vilela', 'jorge.vilela2006@gmail.com', 'Administrador'],
       ['Luísa Costa', 'luisa@notzfarma.test', 'Gestor'],
       ['Bruno Lima', 'bruno@notzfarma.test', 'Operador'],
       ['Carla Freitas', 'carla@notzfarma.test', 'Consulta'],
