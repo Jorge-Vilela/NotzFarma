@@ -396,11 +396,11 @@ export default function StockEditor({
               <small>Origem · {storage?.origem}</small>
               <small>Sugestão · {storage?.sugestao || 'Cadastre uma posição compatível'}</small>
             </div>
-            {text('Leia a origem', 'origem')}
-            {text('Leia o EAN do produto', 'ean')}
-            {text('Leia o lote', 'lote')}
-            {number('Quantidade em unidades', 'quantidade', undefined, 1, 1, true, storage?.pendente)}
-            {text('Leia o destino', 'destino')}
+            {text('Origem', 'origem', storage?.origem)}
+            {text('EAN do produto', 'ean', storage?.ean)}
+            {text('Lote', 'lote', storage?.numero)}
+            {number('Quantidade em unidades', 'quantidade', storage?.pendente, 1, 1, true, storage?.pendente)}
+            {text('Destino', 'destino', storage?.sugestao)}
           </>
         );
       case 'bloquear':
