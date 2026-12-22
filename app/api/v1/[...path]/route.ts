@@ -16,6 +16,9 @@ import { viewReports } from '@/lib/gestao-query';
 import { gestaoProPaths, gestaoProViewPath } from '@/lib/gestao-pro-model';
 import { gestaoProRun } from '@/lib/gestao-pro-actions';
 import { viewGestaoPro } from '@/lib/gestao-pro-query';
+import { adminDonoPaths, adminDonoViewPath } from '@/lib/admin-dono-model';
+import { adminDonoRun } from '@/lib/admin-dono-actions';
+import { adminDonoView } from '@/lib/admin-dono-query';
 
 const session = 'nf_session';
 const refreshCookie = 'nf_refresh';
@@ -149,6 +152,8 @@ async function route(req: NextRequest) {
         return json(await gestaoRun(actor, loja, key, path, body, requestId));
       if ((Object.values(gestaoProPaths) as string[]).includes(path))
         return json(await gestaoProRun(actor, loja, key, path, body, requestId));
+      if ((Object.values(adminDonoPaths) as string[]).includes(path))
+        return json(await adminDonoRun(actor, loja, key, path, body, requestId));
       const cmd = commandSchema.safeParse(body);
       ensure(cmd.success, 400, 'Confira os campos, o código e o formato dos dados.');
       ensure(
@@ -163,7 +168,8 @@ async function route(req: NextRequest) {
       path === ledgerPath ||
       path === posViewPath ||
       path === reportsPath ||
-      path === gestaoProViewPath
+      path === gestaoProViewPath ||
+      path === adminDonoViewPath
     ) {
       const actor = await resolveActor();
       ensure(loja && z.uuid().safeParse(loja).success, 400, 'Informe a filial.');
@@ -176,7 +182,9 @@ async function route(req: NextRequest) {
               ? await viewReports(actor, loja, req.nextUrl.searchParams)
               : path === gestaoProViewPath
                 ? await viewGestaoPro(actor, loja)
-                : await ledger(actor, loja, req.nextUrl.searchParams),
+                : path === adminDonoViewPath
+                  ? await adminDonoView(actor, loja)
+                  : await ledger(actor, loja, req.nextUrl.searchParams),
       );
     }
     if (url === '/api/v1/sessao' && !token && !refresh) return json(null);

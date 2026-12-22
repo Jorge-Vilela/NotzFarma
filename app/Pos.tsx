@@ -129,9 +129,10 @@ export default function PosArea({
   const [vendedorCodigo, setVendedorCodigo] = useState('');
   const [convenioId, setConvenioId] = useState('');
   const [desconto, setDesconto] = useState('0.00');
-  const [meio1, setMeio1] = useState<'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito'>('Dinheiro');
+  const [screenLocked, setScreenLocked] = useState(false);
+  const [meio1, setMeio1] = useState<'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito' | 'Crediário'>('Dinheiro');
   const [valor1, setValor1] = useState('');
-  const [meio2, setMeio2] = useState<'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito'>('Pix');
+  const [meio2, setMeio2] = useState<'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito' | 'Crediário'>('Pix');
   const [valor2, setValor2] = useState('');
   const [simFiscal, setSimFiscal] = useState<'aprovar' | 'rejeitar' | 'incerto'>('aprovar');
   const [atendimento, setAtendimento] = useState(1);
@@ -839,14 +840,58 @@ export default function PosArea({
                 {cpfNota ? ` · CPF/CNPJ: ${cpfNota}` : ''}
               </span>
             </div>
-            <span
-              className={
-                'inf-pdv-status ' + (!activeShift ? 'closed' : cart.length ? 'selling' : '')
-              }
-            >
-              {!activeShift ? 'CAIXA FECHADO' : cart.length ? 'EM ATENDIMENTO' : 'CAIXA LIVRE'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="btn ghost"
+                style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.4)' }}
+                onClick={() => setScreenLocked(true)}
+                title="Bloquear tela do PDV"
+              >
+                Bloquear tela
+              </button>
+              <span
+                className={
+                  'inf-pdv-status ' + (!activeShift ? 'closed' : cart.length ? 'selling' : '')
+                }
+              >
+                {!activeShift ? 'CAIXA FECHADO' : cart.length ? 'EM ATENDIMENTO' : 'CAIXA LIVRE'}
+              </span>
+            </div>
           </div>
+          {screenLocked && (
+            <div
+              role="dialog"
+              aria-label="Tela bloqueada"
+              style={{
+                position: 'fixed',
+                inset: 0,
+                background: 'rgba(13, 35, 64, 0.94)',
+                zIndex: 9999,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#fff',
+                gap: 14,
+              }}
+            >
+              <h2 style={{ margin: 0 }}>NOTZFARMA - PDV BLOQUEADO</h2>
+              <p style={{ opacity: 0.85, margin: 0 }}>
+                Operador: {view.user.nome} · Filial {view.current.nome}
+              </p>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  setScreenLocked(false);
+                  setTimeout(() => scanRef.current?.focus(), 50);
+                }}
+              >
+                Desbloquear e voltar ao caixa
+              </button>
+            </div>
+          )}
           <div className="pdv-grid">
           <section className="card">
             <form className="pdv-bar" onSubmit={addToCart}>
@@ -991,6 +1036,22 @@ export default function PosArea({
                               }}
                             >
                               Abrir no cupom
+                            </button>
+                            <button
+                              type="button"
+                              className="btn ghost"
+                              title="Enviar orçamento por WhatsApp"
+                              onClick={() => {
+                                const linhas = pv.itens
+                                  .map((i) => `• ${i.quantidade}x ${i.descricao} (${money(i.preco_centavos * i.quantidade)})`)
+                                  .join('\n');
+                                const msg = encodeURIComponent(
+                                  `*Orçamento NOTZFARMA · Pré-venda #${pv.numero}*\n${linhas}\n\n*Total: ${money(pv.total_centavos)}*`,
+                                );
+                                window.open(`https://wa.me/?text=${msg}`, '_blank');
+                              }}
+                            >
+                              WhatsApp
                             </button>
                             <button
                               type="button"
@@ -1349,6 +1410,33 @@ export default function PosArea({
                               Espécie: {money(t.fechamento.especieEsperado)} · Pix:{' '}
                               {money(t.fechamento.pixTotal)} · Dif.: {money(t.fechamento.diferencaEspecie)}
                             </small>
+                            <div style={{ marginTop: 4 }}>
+                              <button
+                                type="button"
+                                className="btn ghost"
+                                onClick={() => {
+                                  const w = window.open('', '_blank', 'width=420,height=600');
+                                  if (!w || !t.fechamento) return;
+                                  w.document.write(`<html><body style="font-family:monospace;padding:16px">
+                                    <h3>REDUÇÃO Z / FECHAMENTO DE TURNO</h3>
+                                    <p><strong>${view.current.empresa} · ${view.current.nome}</strong></p>
+                                    <p>Terminal: ${t.terminal} · Operador: ${t.operador}</p>
+                                    <hr/>
+                                    <p>Abertura (Fundo de troco): ${money(t.abertura_centavos)}</p>
+                                    <p>Vendas Totais: ${money(t.fechamento.vendasTotal)}</p>
+                                    <p>Espécie esperado: ${money(t.fechamento.especieEsperado)}</p>
+                                    <p>Pix: ${money(t.fechamento.pixTotal)}</p>
+                                    <p>Diferença em espécie: ${money(t.fechamento.diferencaEspecie)}</p>
+                                    <hr/>
+                                    <p>Emitido em ${new Date().toLocaleString('pt-BR')}</p>
+                                    <script>window.print();</script>
+                                  </body></html>`);
+                                  w.document.close();
+                                }}
+                              >
+                                Imprimir Redução Z
+                              </button>
+                            </div>
                           </div>
                         ) : (
                           'Em aberto'
@@ -1667,6 +1755,7 @@ export default function PosArea({
                         <option value="Pix">Pix</option>
                         <option value="Cartão crédito">Cartão crédito</option>
                         <option value="Cartão débito">Cartão débito</option>
+                        <option value="Crediário">Crediário / Fiado</option>
                       </select>
                     </label>
                     <label className="field">
@@ -1686,6 +1775,7 @@ export default function PosArea({
                         <option value="Dinheiro">Dinheiro</option>
                         <option value="Cartão crédito">Cartão crédito</option>
                         <option value="Cartão débito">Cartão débito</option>
+                        <option value="Crediário">Crediário / Fiado</option>
                       </select>
                     </label>
                     <label className="field">

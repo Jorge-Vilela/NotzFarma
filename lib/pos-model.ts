@@ -42,7 +42,7 @@ const ean = z.string().refine(validGTIN, 'GTIN inválido.');
 const qty = z.int().min(1).max(100000);
 const cents = z.int().min(1).max(100000000);
 const nonNegCents = z.int().min(0).max(100000000);
-const paymentMethod = z.enum(['Dinheiro', 'Pix', 'Cartão crédito', 'Cartão débito']);
+const paymentMethod = z.enum(['Dinheiro', 'Pix', 'Cartão crédito', 'Cartão débito', 'Crediário']);
 
 export const posCommand = z.discriminatedUnion('acao', [
   z.strictObject({
@@ -234,7 +234,7 @@ export type CashMove = {
   id: string;
   turno_id: string;
   tipo: 'Sangria' | 'Suprimento' | 'Venda' | 'Estorno';
-  meio: 'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito';
+  meio: 'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito' | 'Crediário';
   valor_centavos: number;
   motivo: string;
   criado_em: string;
@@ -256,7 +256,7 @@ export type SaleItem = {
 };
 
 export type SalePayment = {
-  meio: 'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito';
+  meio: 'Dinheiro' | 'Pix' | 'Cartão crédito' | 'Cartão débito' | 'Crediário';
   valorCentavos: number;
   status: 'Confirmado' | 'Indefinido';
 };

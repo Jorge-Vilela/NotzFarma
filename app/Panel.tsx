@@ -34,13 +34,16 @@ import PosArea, { posSections, type PosSection } from './Pos';
 import GestaoArea, { gestaoSections, type GestaoSection } from './Gestao';
 import GestaoProArea, { gestaoProSections, type GestaoProSection } from './GestaoPro';
 import GestaoExtraArea, { type GestaoExtraSection } from './GestaoExtra';
+import VarejoBurocracia, { type VarejoExtraSection } from './VarejoBurocracia';
+import AdminDono, { type AdminDonoSection } from './AdminDono';
 import { isManager } from '@/lib/stock-model';
 
-type DesktopMode = 'all' | 'pdv' | 'estoque' | 'gestao' | 'admin';
+type DesktopMode = 'all' | 'pdv' | 'varejo' | 'admin';
 function detectDesktopMode(): DesktopMode {
   if (typeof window === 'undefined') return 'all';
   const app = new URLSearchParams(window.location.search).get('app');
-  if (app === 'pdv' || app === 'estoque' || app === 'gestao' || app === 'admin') return app;
+  if (app === 'pdv' || app === 'varejo' || app === 'admin') return app;
+  if (app === 'estoque' || app === 'gestao') return 'varejo';
   return 'all';
 }
 
@@ -168,47 +171,43 @@ export default function Panel({
   const [mode] = useState<DesktopMode>(() => detectDesktopMode());
   const [turnoId, setTurnoId] = useState('');
   const [page, setPage] = useState<Page>('painel');
-  const [section, setSection] = useState<Section | null>(() => (mode === 'estoque' ? 'saldos' : null));
+  const [section, setSection] = useState<Section | null>(() => (mode === 'varejo' ? 'saldos' : null));
   const [posSection, setPosSection] = useState<PosSection | null>(() => (mode === 'pdv' ? 'pdv' : null));
-  const [gestaoSection, setGestaoSection] = useState<GestaoSection | null>(() =>
-    mode === 'gestao' ? 'vendas' : null,
-  );
+  const [gestaoSection, setGestaoSection] = useState<GestaoSection | null>(null);
   const [proSection, setProSection] = useState<GestaoProSection | null>(null);
   const [extraSection, setExtraSection] = useState<GestaoExtraSection | null>(null);
+  const [varejoSection, setVarejoSection] = useState<VarejoExtraSection | null>(null);
+  const [adminSection, setAdminSection] = useState<AdminDonoSection | null>(() =>
+    mode === 'admin' ? 'executivo' : null,
+  );
   const proList = (Object.keys(gestaoProSections) as GestaoProSection[]).filter((s) =>
     mode === 'all'
       ? true
       : mode === 'pdv'
         ? s === 'rede' || s === 'encomendas'
-        : mode === 'estoque'
+        : mode === 'varejo'
           ? s === 'validades' || s === 'sngpc' || s === 'encomendas' || s === 'rede'
-          : mode === 'gestao'
+          : mode === 'admin'
             ? s === 'financeiro' || s === 'convenios' || s === 'dre' || s === 'integracoes'
-            : mode === 'admin'
-              ? s === 'dre' || s === 'integracoes'
-              : false,
+            : false,
   );
   const posList = (Object.keys(posSections) as PosSection[]).filter((s) =>
     mode === 'all'
       ? true
       : mode === 'pdv'
-        ? true
-        : mode === 'estoque'
+        ? s === 'pdv' || s === 'caixa'
+        : mode === 'varejo'
           ? s === 'inventario'
-          : mode === 'gestao'
-            ? s === 'pdv'
-            : false,
+          : false,
   );
   const gestaoList = (Object.keys(gestaoSections) as GestaoSection[]).filter((s) =>
     mode === 'all'
       ? true
-      : mode === 'estoque'
+      : mode === 'varejo'
         ? s === 'transferencias' || s === 'faltas' || s === 'falteiro'
-        : mode === 'gestao'
-          ? s === 'vendas' || s === 'curva' || s === 'faltas' || s === 'falteiro'
-          : mode === 'admin'
-            ? s === 'vendedores'
-            : false,
+        : mode === 'admin'
+          ? s === 'vendas' || s === 'curva' || s === 'vendedores'
+          : false,
   );
   const inventory = (Object.keys(sections) as Section[]).filter((s) => {
     const permOk =
@@ -218,8 +217,7 @@ export default function Panel({
           ? isManager(current.perfil) || current.perfil === 'Operador'
           : true;
     if (!permOk) return false;
-    if (mode === 'all' || mode === 'estoque') return true;
-    if (mode === 'gestao' || mode === 'admin') return true;
+    if (mode === 'all' || mode === 'varejo' || mode === 'admin') return true;
     return false;
   });
   const [edit, setEdit] = useState<Edit | null>(null);
@@ -275,6 +273,8 @@ export default function Panel({
     setGestaoSection(null);
     setProSection(null);
     setExtraSection(null);
+    setVarejoSection(null);
+    setAdminSection(null);
     setPage(p);
     setSearch('');
     setSidebar(false);
@@ -475,6 +475,8 @@ export default function Panel({
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const isDesktop = true;
   const isPdvApp = mode === 'pdv';
+  const isVarejoApp = mode === 'varejo';
+  const isAdminApp = mode === 'admin';
   const openTarget = (target: {
     page?: Page;
     stock?: Section;
@@ -482,6 +484,8 @@ export default function Panel({
     gestao?: GestaoSection;
     pro?: GestaoProSection;
     extra?: GestaoExtraSection;
+    varejo?: VarejoExtraSection;
+    admin?: AdminDonoSection;
   }) => {
     setOpenMenu(null);
     setSection(target.stock ?? null);
@@ -489,6 +493,8 @@ export default function Panel({
     setGestaoSection(target.gestao ?? null);
     setProSection(target.pro ?? null);
     setExtraSection(target.extra ?? null);
+    setVarejoSection(target.varejo ?? null);
+    setAdminSection(target.admin ?? null);
     setPage(target.page ?? 'painel');
     setSearch('');
     setSidebar(false);
@@ -593,29 +599,62 @@ export default function Panel({
         { label: 'Fidelidade', active: extraSection === 'fidelidade', run: () => openTarget({ extra: 'fidelidade' }) },
         { label: 'Estoque na Rede', active: proSection === 'rede', run: () => openTarget({ pro: 'rede' }) },
         { label: 'Encomendas', active: proSection === 'encomendas', run: () => openTarget({ pro: 'encomendas' }) },
-        { label: 'Inventário e devoluções', active: posSection === 'inventario', run: () => openTarget({ pos: 'inventario' }) },
       ]
-    : [
-        { label: 'Balcão e PDV', active: posSection === 'pdv', run: () => openTarget({ pos: 'pdv' }) },
-        { label: 'Caixa e turnos', active: posSection === 'caixa', run: () => openTarget({ pos: 'caixa' }) },
-        { label: 'Produtos', active: section === 'produtos', run: () => openTarget({ stock: 'produtos' }) },
-        { label: 'Clientes e fornecedores', active: section === 'parceiros', run: () => openTarget({ stock: 'parceiros' }) },
-        { label: 'Estoque', active: section === 'saldos', run: () => openTarget({ stock: 'saldos' }) },
-        { label: 'Notas XML', active: section === 'receber', run: () => openTarget({ stock: 'receber' }) },
-        { label: 'Transferências', active: gestaoSection === 'transferencias', run: () => openTarget({ gestao: 'transferencias' }) },
-        { label: 'Faltas', active: gestaoSection === 'faltas', run: () => openTarget({ gestao: 'faltas' }) },
-        { label: 'Inventário e devoluções', active: posSection === 'inventario', run: () => openTarget({ pos: 'inventario' }) },
-        { label: 'Vendas / Vendedor', active: gestaoSection === 'vendas', run: () => openTarget({ gestao: 'vendas' }) },
-        { label: 'Curvas ABCDEFZ', active: gestaoSection === 'curva', run: () => openTarget({ gestao: 'curva' }) },
-        { label: 'Delivery', active: extraSection === 'delivery', run: () => openTarget({ extra: 'delivery' }) },
-        { label: 'Fidelidade', active: extraSection === 'fidelidade', run: () => openTarget({ extra: 'fidelidade' }) },
-        { label: 'Cotações B2B', active: extraSection === 'cotacoes', run: () => openTarget({ extra: 'cotacoes' }) },
-        { label: 'Financeiro', active: proSection === 'financeiro', run: () => openTarget({ pro: 'financeiro' }) },
-        { label: 'Conciliação', active: extraSection === 'conciliacao', run: () => openTarget({ extra: 'conciliacao' }) },
-        { label: 'Fiscal / SPED', active: extraSection === 'fiscal', run: () => openTarget({ extra: 'fiscal' }) },
-        { label: 'SNGPC', active: proSection === 'sngpc', run: () => openTarget({ pro: 'sngpc' }) },
-        { label: 'Integrações / CSV', active: proSection === 'integracoes', run: () => openTarget({ pro: 'integracoes' }) },
-      ];
+    : isVarejoApp
+      ? [
+          { label: 'Estoque', active: section === 'saldos', run: () => openTarget({ stock: 'saldos' }) },
+          { label: 'Notas XML', active: section === 'receber', run: () => openTarget({ stock: 'receber' }) },
+          { label: 'Compras', active: section === 'compras', run: () => openTarget({ stock: 'compras' }) },
+          { label: 'Produtos', active: section === 'produtos', run: () => openTarget({ stock: 'produtos' }) },
+          { label: 'Parceiros', active: section === 'parceiros', run: () => openTarget({ stock: 'parceiros' }) },
+          { label: 'Avulsas / Devolução', active: varejoSection === 'avulsas', run: () => openTarget({ varejo: 'avulsas' }) },
+          { label: 'Etiquetas EAN', active: varejoSection === 'etiquetas', run: () => openTarget({ varejo: 'etiquetas' }) },
+          { label: 'Burocracia / Licenças', active: varejoSection === 'burocracia', run: () => openTarget({ varejo: 'burocracia' }) },
+          { label: 'Inventário', active: posSection === 'inventario', run: () => openTarget({ pos: 'inventario' }) },
+          { label: 'Transferências', active: gestaoSection === 'transferencias', run: () => openTarget({ gestao: 'transferencias' }) },
+          { label: 'Validades & Perdas', active: proSection === 'validades', run: () => openTarget({ pro: 'validades' }) },
+          { label: 'Faltas', active: gestaoSection === 'faltas', run: () => openTarget({ gestao: 'faltas' }) },
+          { label: 'Falteiro', active: gestaoSection === 'falteiro', run: () => openTarget({ gestao: 'falteiro' }) },
+          { label: 'Cotações B2B', active: extraSection === 'cotacoes', run: () => openTarget({ extra: 'cotacoes' }) },
+          { label: 'SNGPC', active: proSection === 'sngpc', run: () => openTarget({ pro: 'sngpc' }) },
+        ]
+      : isAdminApp
+        ? [
+            { label: 'Dashboard & Exceções', active: adminSection === 'executivo', run: () => openTarget({ admin: 'executivo' }) },
+            { label: 'Comissões & Metas', active: adminSection === 'comissoes', run: () => openTarget({ admin: 'comissoes' }) },
+            { label: 'Permissões & Regras', active: adminSection === 'politicas', run: () => openTarget({ admin: 'politicas' }) },
+            { label: 'Preços & Simulador', active: adminSection === 'simulador', run: () => openTarget({ admin: 'simulador' }) },
+            { label: 'Orçamento & Verba', active: adminSection === 'orcamento', run: () => openTarget({ admin: 'orcamento' }) },
+            { label: 'Vendas / Vendedor', active: gestaoSection === 'vendas', run: () => openTarget({ gestao: 'vendas' }) },
+            { label: 'Curvas ABCDEFZ', active: gestaoSection === 'curva', run: () => openTarget({ gestao: 'curva' }) },
+            { label: 'Financeiro', active: proSection === 'financeiro', run: () => openTarget({ pro: 'financeiro' }) },
+            { label: 'Conciliação', active: extraSection === 'conciliacao', run: () => openTarget({ extra: 'conciliacao' }) },
+            { label: 'Convênios / PBM', active: proSection === 'convenios', run: () => openTarget({ pro: 'convenios' }) },
+            { label: 'DRE & Margem', active: proSection === 'dre', run: () => openTarget({ pro: 'dre' }) },
+            { label: 'Fiscal / SPED', active: extraSection === 'fiscal', run: () => openTarget({ extra: 'fiscal' }) },
+            { label: 'Usuários', active: !adminSection && !section && !posSection && !gestaoSection && !proSection && !extraSection && page === 'acesso', run: () => openTarget({ page: 'acesso' }) },
+            { label: 'Integrações / CSV', active: proSection === 'integracoes', run: () => openTarget({ pro: 'integracoes' }) },
+            { label: 'Auditoria', active: !adminSection && !section && !posSection && !gestaoSection && !proSection && !extraSection && page === 'historico', run: () => openTarget({ page: 'historico' }) },
+          ]
+        : [
+            { label: 'Balcão e PDV', active: posSection === 'pdv', run: () => openTarget({ pos: 'pdv' }) },
+            { label: 'Caixa e turnos', active: posSection === 'caixa', run: () => openTarget({ pos: 'caixa' }) },
+            { label: 'Produtos', active: section === 'produtos', run: () => openTarget({ stock: 'produtos' }) },
+            { label: 'Clientes e fornecedores', active: section === 'parceiros', run: () => openTarget({ stock: 'parceiros' }) },
+            { label: 'Estoque', active: section === 'saldos', run: () => openTarget({ stock: 'saldos' }) },
+            { label: 'Notas XML', active: section === 'receber', run: () => openTarget({ stock: 'receber' }) },
+            { label: 'Avulsas / Devolução', active: varejoSection === 'avulsas', run: () => openTarget({ varejo: 'avulsas' }) },
+            { label: 'Burocracia', active: varejoSection === 'burocracia', run: () => openTarget({ varejo: 'burocracia' }) },
+            { label: 'Comissões & Metas', active: adminSection === 'comissoes', run: () => openTarget({ admin: 'comissoes' }) },
+            { label: 'Transferências', active: gestaoSection === 'transferencias', run: () => openTarget({ gestao: 'transferencias' }) },
+            { label: 'Faltas', active: gestaoSection === 'faltas', run: () => openTarget({ gestao: 'faltas' }) },
+            { label: 'Inventário e devoluções', active: posSection === 'inventario', run: () => openTarget({ pos: 'inventario' }) },
+            { label: 'Vendas / Vendedor', active: gestaoSection === 'vendas', run: () => openTarget({ gestao: 'vendas' }) },
+            { label: 'Curvas ABCDEFZ', active: gestaoSection === 'curva', run: () => openTarget({ gestao: 'curva' }) },
+            { label: 'Financeiro', active: proSection === 'financeiro', run: () => openTarget({ pro: 'financeiro' }) },
+            { label: 'SNGPC', active: proSection === 'sngpc', run: () => openTarget({ pro: 'sngpc' }) },
+            { label: 'Integrações / CSV', active: proSection === 'integracoes', run: () => openTarget({ pro: 'integracoes' }) },
+          ];
   return (
     <div className={'workspace' + (isDesktop ? ' desktop-erp' : '')}>
       {!isDesktop && sidebar && (
@@ -851,7 +890,31 @@ export default function Panel({
               </button>
             </p>
           )}
-          {extraSection ? (
+          {isAdminApp && !canManage ? (
+            <section className="card" style={{ maxWidth: 520, margin: '48px auto', textAlign: 'center' }}>
+              <h2>Acesso restrito ao Administrador / Gerente</h2>
+              <p>O aplicativo <strong>NOTZFARMA - ADMIN</strong> é exclusivo do dono e gerente da farmácia.</p>
+              <button type="button" className="btn primary" onClick={() => logout()}>
+                Trocar usuário
+              </button>
+            </section>
+          ) : adminSection ? (
+            <AdminDono
+              key={adminSection + current.id}
+              section={adminSection}
+              view={view}
+              expire={clear}
+              done={(msg) => setNotice(msg)}
+            />
+          ) : varejoSection ? (
+            <VarejoBurocracia
+              key={varejoSection + current.id}
+              section={varejoSection}
+              view={view}
+              expire={clear}
+              done={(msg) => setNotice(msg)}
+            />
+          ) : extraSection ? (
             <GestaoExtraArea
               key={extraSection + current.perfil}
               view={view}
