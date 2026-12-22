@@ -325,7 +325,11 @@ export default function GestaoArea({
             <button
               className="btn primary"
               onClick={() => {
-                const firstSrc = stock.enderecos[0]?.etiqueta || '';
+                const firstSrc =
+                  stock.enderecos.find((e) => e.tipo === 'Retaguarda')?.etiqueta ||
+                  stock.enderecos.find((e) => e.tipo !== 'Recebimento' && e.tipo !== 'Quarentena')?.etiqueta ||
+                  stock.enderecos[0]?.etiqueta ||
+                  '';
                 const firstDst = rep.enderecosRede.find((x) => x.etiqueta !== firstSrc) || rep.enderecosRede[0];
                 setOrigemEnd(firstSrc);
                 setDestLoja(firstDst?.loja_id || lojaId);

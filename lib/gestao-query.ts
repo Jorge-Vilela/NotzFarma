@@ -273,8 +273,8 @@ export async function viewReports(
        join farmacia.depositos d on d.id=e.deposito_id
        join farmacia.lojas l on l.id=d.loja_id
        where d.org_id=$1 and d.ativo and l.ativo and e.etiqueta is not null
-         and d.tipo in ('Retaguarda', 'Salão de vendas')
-       order by l.nome, case d.tipo when 'Retaguarda' then 1 else 2 end, d.nome`,
+         and d.tipo = 'Retaguarda'
+       order by l.codigo, l.nome, d.nome`,
       [q.org],
     );
 
