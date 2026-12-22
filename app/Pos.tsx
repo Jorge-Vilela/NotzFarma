@@ -113,6 +113,7 @@ export default function PosArea({
   const [pendingItem, setPendingItem] = useState<PendingItem | null>(null);
   const [itemQtyModal, setItemQtyModal] = useState('1');
   const [itemExtraDescPct, setItemExtraDescPct] = useState('0');
+  const [loadedPreSale, setLoadedPreSale] = useState<{ id: string; numero: string; versao: number } | null>(null);
   const [activeSale, setActiveSale] = useState<Sale | null>(null);
 
   // Frente de Caixa inline (multi-item + código de barras + troco ao vivo)
@@ -384,6 +385,7 @@ export default function PosArea({
 
   const clearBasket = useCallback(() => {
     setCart([]);
+    setLoadedPreSale(null);
     setCpfNota('');
     setDocumentoDigitado('');
     setValor1('');
@@ -400,7 +402,9 @@ export default function PosArea({
     setBusy(true);
     setError('');
     try {
+      const updating = loadedPreSale;
       const created = await sendRaw('cesta', {
+        ...(updating ? { id: updating.id, versao: updating.versao } : {}),
         turno: defaultShift,
         tipoOperacao,
         ...(cpfNota ? { documentoConsumidor: cpfNota } : {}),
@@ -412,11 +416,12 @@ export default function PosArea({
       if (tipoOperacao === 'Pré-venda') {
         clearBasket();
         await load();
-        done('Pré-venda salva com sucesso.');
+        done(updating ? `Pré-venda #${updating.numero} atualizada.` : 'Pré-venda salva com sucesso.');
         return;
       }
+      const nextVersao = updating ? updating.versao + 1 : 1;
       // Venda direta em 1 clique: reserva FEFO + pagamento atômico!
-      await sendRaw('reservar', { venda: created.id, versao: 1 });
+      await sendRaw('reservar', { venda: created.id, versao: nextVersao });
       const totalFinal = created.totalCentavos ?? totalCliente;
       const p1 = valor1.trim() ? toCents(valor1) : totalFinal;
       const p2 = valor2.trim() ? toCents(valor2) : 0;
@@ -424,7 +429,7 @@ export default function PosArea({
       if (p2 > 0) pagamentos.push({ meio: meio2, valorCentavos: p2 });
       const paid = await sendRaw('pagar', {
         venda: created.id,
-        versao: 2,
+        versao: nextVersao + 1,
         pagamentos,
         simuladoFiscal: simFiscal,
       });
@@ -700,6 +705,7 @@ export default function PosArea({
                   if (found.vendedor_codigo) setVendedorCodigo(found.vendedor_codigo);
                   if (found.convenio_id) setConvenioId(found.convenio_id);
                   if (found.desconto_centavos > 0) setDesconto((found.desconto_centavos / 100).toFixed(2));
+                  setLoadedPreSale({ id: found.id, numero: found.numero, versao: found.versao });
                   done(`Pré-venda #${found.numero} carregada no cupom.`);
                 }}
               >
@@ -981,6 +987,7 @@ export default function PosArea({
                                 if (pv.vendedor_codigo) setVendedorCodigo(pv.vendedor_codigo);
                                 if (pv.convenio_id) setConvenioId(pv.convenio_id);
                                 if (pv.desconto_centavos > 0) setDesconto((pv.desconto_centavos / 100).toFixed(2));
+                                setLoadedPreSale({ id: pv.id, numero: pv.numero, versao: pv.versao });
                               }}
                             >
                               Abrir no cupom
