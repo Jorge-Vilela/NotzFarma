@@ -341,6 +341,165 @@ export async function adminDonoRun(
         break;
       }
 
+      case 'entradaNotaCompleta': {
+        const addr = (
+          await db.query<{ id: string }>(
+            `select e.id from farmacia.enderecos e
+             join farmacia.depositos d on d.id=e.deposito_id
+             where e.org_id=$1 and d.loja_id=$2 and d.ativo=true and d.tipo in ('Retaguarda','Salão de vendas')
+             order by case d.tipo when 'Retaguarda' then 1 else 2 end
+             limit 1`,
+            [org, loja],
+          )
+        ).rows[0];
+        ensure(addr, 422, 'Cadastre um endereço ativo (Estoque central ou Salão) nesta filial.');
+
+        let totalUn = 0;
+        for (const it of c.itens) {
+          // 1. Localiza embalagem por EAN ou produto por SKU; se não existir, cria automaticamente
+          let emb = (
+            await db.query<{ id: string; produto_id: string }>(
+              'select id, produto_id from farmacia.embalagens where org_id=$1 and ean=$2 limit 1',
+              [org, it.ean],
+            )
+          ).rows[0];
+
+          let produtoId = emb?.produto_id;
+          if (!produtoId) {
+            const bySku = (
+              await db.query<{ id: string }>(
+                'select id from farmacia.produtos where org_id=$1 and sku=$2 limit 1',
+                [org, it.codigo],
+              )
+            ).rows[0];
+            if (bySku) {
+              produtoId = bySku.id;
+            } else {
+              const cat =
+                it.categoria && ['Medicamento', 'Perfumaria', 'Higiene', 'Correlato'].includes(it.categoria)
+                  ? it.categoria
+                  : 'Medicamento';
+              const created = (
+                await db.query<{ id: string }>(
+                  `insert into farmacia.produtos
+                    (org_id, sku, descricao, fabricante, categoria, unidade, exige_lote, criado_por, custo_medio_centavos, pmc_centavos, ncm, cfop, cst_csosn)
+                   values ($1,$2,$3,$4,$5,$6,true,$7,$8,$9,$10,$11,$12) returning id`,
+                  [
+                    org,
+                    it.codigo,
+                    it.descricao,
+                    c.emitente,
+                    cat,
+                    it.unidade.toUpperCase(),
+                    uid,
+                    it.custoLiqCentavos,
+                    it.precoVendaCentavos > 0 ? it.precoVendaCentavos : null,
+                    it.ncm ?? null,
+                    it.cfop ?? '5102',
+                    it.cst ?? '102',
+                  ],
+                )
+              ).rows[0];
+              produtoId = created.id;
+            }
+          } else {
+            await db.query(
+              `update farmacia.produtos
+               set custo_medio_centavos=case when $1 > 0 then $1 else custo_medio_centavos end,
+                   ncm=coalesce($2, ncm), cfop=coalesce($3, cfop), cst_csosn=coalesce($4, cst_csosn)
+               where org_id=$5 and id=$6`,
+              [it.custoLiqCentavos, it.ncm ?? null, it.cfop ?? null, it.cst ?? null, org, produtoId],
+            );
+          }
+
+          if (!emb) {
+            emb = (
+              await db.query<{ id: string; produto_id: string }>(
+                `insert into farmacia.embalagens (org_id, produto_id, ean, fator, embalagem, historico)
+                 values ($1,$2,$3,1,$4,'[]'::jsonb)
+                 on conflict (org_id, ean) do update set produto_id=excluded.produto_id
+                 returning id, produto_id`,
+                [org, produtoId, it.ean, it.unidade.toUpperCase()],
+              )
+            ).rows[0];
+          }
+
+          // 2. Cria/atualiza lote e credita estoque físico
+          const lot = (
+            await db.query<{ id: string }>(
+              `insert into farmacia.lotes (org_id, loja_id, produto_id, numero, validade)
+               values ($1,$2,$3,$4,$5)
+               on conflict (loja_id, produto_id, numero) do update set validade=coalesce(excluded.validade, farmacia.lotes.validade)
+               returning id`,
+              [org, loja, produtoId, it.lote, it.validade || '2028-12-31'],
+            )
+          ).rows[0];
+
+          await db.query(
+            `insert into farmacia.posicoes (org_id, endereco_id, lote_id, fisico)
+             values ($1,$2,$3,$4)
+             on conflict (endereco_id, lote_id) do update set fisico=farmacia.posicoes.fisico+excluded.fisico`,
+            [org, addr.id, lot.id, it.quantidade],
+          );
+          await db.query(
+            `insert into farmacia.movimentos (org_id, loja_id, lote_id, origem_id, destino_id, quantidade, criado_por)
+             values ($1,$2,$3,null,$4,$5,$6)`,
+            [org, loja, lot.id, addr.id, it.quantidade, uid],
+          );
+
+          // 3. Atualiza ou cria preço de venda ativo no PDV
+          if (it.precoVendaCentavos > 0 && emb) {
+            await db.query(
+              'update farmacia.precos set ativo=false where org_id=$1 and loja_id=$2 and embalagem_id=$3 and ativo',
+              [org, loja, emb.id],
+            );
+            await db.query(
+              `insert into farmacia.precos (org_id, loja_id, embalagem_id, valor_centavos, ativo, criado_por, historico)
+               values ($1,$2,$3,$4,true,$5,$6::jsonb)`,
+              [
+                org,
+                loja,
+                emb.id,
+                it.precoVendaCentavos,
+                uid,
+                JSON.stringify([
+                  {
+                    valorCentavos: it.precoVendaCentavos,
+                    motivo: `Entrada NF ${c.numeroNf} (${c.emitente})`,
+                    quando: new Date().toISOString(),
+                  },
+                ]),
+              ],
+            );
+          }
+
+          await db.query(
+            `insert into farmacia.operacoes_estoque_avulsas
+              (org_id, loja_id, tipo, produto_id, lote_numero, validade, quantidade, custo_unit_centavos, documento_ref, motivo, criado_por)
+             values ($1,$2,'EntradaManual',$3,$4,$5,$6,$7,$8,$9,$10)`,
+            [
+              org,
+              loja,
+              produtoId,
+              it.lote,
+              it.validade || '2028-12-31',
+              it.quantidade,
+              it.custoLiqCentavos,
+              `NF ${c.numeroNf}${c.serieNf ? '/' + c.serieNf : ''}`,
+              `Entrada NF-e ${c.numeroNf} · ${c.emitente}`,
+              uid,
+            ],
+          );
+
+          totalUn += it.quantidade;
+        }
+
+        result = {
+          resumo: `NF ${c.numeroNf} (${c.emitente}) lançada: ${c.itens.length} item(ns), ${totalUn} un. no estoque e preços atualizados no PDV!`,
+        };
+        break;
+      }
+
       case 'backupBanco': {
         const snap = {
           gerado_em: new Date().toISOString(),

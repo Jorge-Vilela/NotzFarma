@@ -18,6 +18,7 @@ export const adminDonoPaths = {
   receitaRetida: 'varejo/receita-retida',
   escalaPonto: 'varejo/escala-ponto',
   operacaoAvulsa: 'varejo/operacao-avulsa',
+  entradaNotaCompleta: 'varejo/entrada-nota-completa',
   backupBanco: 'admin/backup-banco',
 } as const;
 
@@ -31,7 +32,8 @@ export function mayAdminDono(r: Role, action: AdminDonoAction) {
     action === 'medicoPrescritor' ||
     action === 'receitaRetida' ||
     action === 'escalaPonto' ||
-    action === 'operacaoAvulsa'
+    action === 'operacaoAvulsa' ||
+    action === 'entradaNotaCompleta'
   ) {
     return isManager(r) || r === 'Farmacêutico' || r === 'Operador';
   }
@@ -161,6 +163,33 @@ export const adminDonoCommand = z.discriminatedUnion('acao', [
     custoUnitCentavos: z.int().min(0).max(10000000).default(0),
     documentoRef: optTxt,
     motivo: txt,
+  }),
+  z.strictObject({
+    acao: z.literal('entradaNotaCompleta'),
+    emitente: txt,
+    numeroNf: txt,
+    serieNf: optTxt,
+    chaveNfe: optTxt,
+    itens: z
+      .array(
+        z.strictObject({
+          codigo: txt,
+          ean: z.string().trim().min(1).max(20),
+          descricao: txt,
+          categoria: optTxt,
+          unidade: z.string().trim().min(1).max(10).default('UN'),
+          quantidade: z.int().min(1).max(100000),
+          lote: txt,
+          validade: optTxt,
+          custoLiqCentavos: z.int().min(0).max(100000000),
+          precoVendaCentavos: z.int().min(0).max(100000000),
+          ncm: optTxt,
+          cfop: optTxt,
+          cst: optTxt,
+        }),
+      )
+      .min(1)
+      .max(200),
   }),
   z.strictObject({
     acao: z.literal('backupBanco'),

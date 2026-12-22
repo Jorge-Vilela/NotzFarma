@@ -35,6 +35,7 @@ import GestaoArea, { gestaoSections, type GestaoSection } from './Gestao';
 import GestaoProArea, { gestaoProSections, type GestaoProSection } from './GestaoPro';
 import GestaoExtraArea, { type GestaoExtraSection } from './GestaoExtra';
 import VarejoBurocracia, { type VarejoExtraSection } from './VarejoBurocracia';
+import NotaEntradaItens from './NotaEntradaItens';
 import AdminDono, { type AdminDonoSection } from './AdminDono';
 import { isManager } from '@/lib/stock-model';
 
@@ -176,7 +177,7 @@ export default function Panel({
   const [gestaoSection, setGestaoSection] = useState<GestaoSection | null>(null);
   const [proSection, setProSection] = useState<GestaoProSection | null>(null);
   const [extraSection, setExtraSection] = useState<GestaoExtraSection | null>(null);
-  const [varejoSection, setVarejoSection] = useState<VarejoExtraSection | null>(null);
+  const [varejoSection, setVarejoSection] = useState<VarejoExtraSection | 'nfeItens' | null>(null);
   const [adminSection, setAdminSection] = useState<AdminDonoSection | null>(() =>
     mode === 'admin' ? 'executivo' : null,
   );
@@ -484,7 +485,7 @@ export default function Panel({
     gestao?: GestaoSection;
     pro?: GestaoProSection;
     extra?: GestaoExtraSection;
-    varejo?: VarejoExtraSection;
+    varejo?: VarejoExtraSection | 'nfeItens';
     admin?: AdminDonoSection;
   }) => {
     setOpenMenu(null);
@@ -602,6 +603,7 @@ export default function Panel({
       ]
     : isVarejoApp
       ? [
+          { label: 'Entrada NF-e (Itens)', active: varejoSection === 'nfeItens', run: () => openTarget({ varejo: 'nfeItens' }) },
           { label: 'Estoque', active: section === 'saldos', run: () => openTarget({ stock: 'saldos' }) },
           { label: 'Notas XML', active: section === 'receber', run: () => openTarget({ stock: 'receber' }) },
           { label: 'Compras', active: section === 'compras', run: () => openTarget({ stock: 'compras' }) },
@@ -902,6 +904,13 @@ export default function Panel({
             <AdminDono
               key={adminSection + current.id}
               section={adminSection}
+              view={view}
+              expire={clear}
+              done={(msg) => setNotice(msg)}
+            />
+          ) : varejoSection === 'nfeItens' ? (
+            <NotaEntradaItens
+              key={'nfeItens-' + current.id}
               view={view}
               expire={clear}
               done={(msg) => setNotice(msg)}
