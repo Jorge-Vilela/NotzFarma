@@ -766,11 +766,13 @@ export default function GestaoArea({
                   <label className="field">
                     <span>Endereço de origem</span>
                     <select value={origemEnd} onChange={(e) => setOrigemEnd(e.target.value)}>
-                      {stock.enderecos.map((e) => (
-                        <option key={e.id} value={e.etiqueta}>
-                          {e.etiqueta} ({e.deposito})
-                        </option>
-                      ))}
+                      {stock.enderecos
+                        .filter((e) => e.tipo !== 'Recebimento' && e.tipo !== 'Quarentena')
+                        .map((e) => (
+                          <option key={e.id} value={e.etiqueta}>
+                            {view.current.nome} - {e.deposito}
+                          </option>
+                        ))}
                     </select>
                   </label>
                   <label className="field">
@@ -795,7 +797,7 @@ export default function GestaoArea({
                     >
                       {rep.enderecosRede.map((e) => (
                         <option key={e.id} value={e.etiqueta}>
-                          {e.loja_nome} · {e.etiqueta} ({e.deposito})
+                          {e.loja_nome} - {e.deposito}
                         </option>
                       ))}
                     </select>
