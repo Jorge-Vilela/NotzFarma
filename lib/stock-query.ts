@@ -53,7 +53,7 @@ export class Store {
       case when exists(select 1 from farmacia.bloqueios b where b.lote_id=l.id and b.decisao is null) then 'Bloqueado'
       when l.validade is not null and length(l.validade)<>10 then 'Validar data'
       when l.validade <= (now() at time zone f.fuso)::date::text then 'Vencido'
-      when p.categoria='Medicamento' and (p.ficha is null or l.validade is null) then 'Em análise'
+      when p.categoria='Medicamento' and l.validade is null then 'Em análise'
       when p.ficha->>'liberado'='false' then 'Venda suspensa' else 'Liberado' end status
       from farmacia.lotes l join farmacia.produtos p on p.id=l.produto_id join farmacia.lojas f on f.id=l.loja_id
       where l.org_id=$1 and l.loja_id=$2 order by l.validade,l.numero`);

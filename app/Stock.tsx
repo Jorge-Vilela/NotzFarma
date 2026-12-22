@@ -327,7 +327,7 @@ function Content({ data: d, view, section, expire, done }: Props & { data: Stock
                 ))}
               </details>
             ) : p.categoria === 'Medicamento' ? (
-              tag('Pendente')
+              'Opcional'
             ) : (
               'Dispensável'
             ),

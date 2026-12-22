@@ -206,12 +206,15 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
        where e.org_id=$1 and e.ean=$2`,
       [q.org, reqItem.ean],
     );
-    if (row.categoria === 'Medicamento') {
-      ensure(row.ficha && row.ficha.receita, 422, 'Medicamento sem ficha/configuração de receita.');
+    if (row.categoria === 'Medicamento' && row.ficha) {
       ensure(row.ficha.liberado, 422, 'Venda suspensa para este medicamento.');
     }
     const exigeRevisao =
-      row.categoria === 'Medicamento' && row.ficha !== null && row.ficha.receita !== 'Dispensada';
+      row.categoria === 'Medicamento' &&
+      row.ficha !== null &&
+      Boolean(row.ficha.receita) &&
+      row.ficha.receita !== 'Dispensada' &&
+      row.ficha.receita.toLowerCase() !== 'sem receita';
     if (exigeRevisao) needsReview = true;
 
     const priceRows = await q.rows<{
