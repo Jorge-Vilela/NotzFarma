@@ -299,40 +299,6 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
   }
   const total = Math.max(0, subtotal - desconto - repasseCentavos);
 
-  if (c.id) {
-    await q.db.query(
-      `update farmacia.vendas
-       set itens=$1,desconto_centavos=$2,subtotal_centavos=$3,total_centavos=$4,
-           prazo_minimo_dias=$5,revisao_necessaria=$6,revisao_estado=$7,
-           revisao_por=case when $7='Aprovada' then revisao_por else null end,
-           revisao_em=case when $7='Aprovada' then revisao_em else null end,
-           revisao_motivo=case when $7='Aprovada' then revisao_motivo else null end,
-           documento_consumidor=case when $9 then $10 else documento_consumidor end,
-           estado='Rascunho',versao=versao+1,atualizado_em=now()
-       where id=$8`,
-      [
-        JSON.stringify(itens),
-        desconto,
-        subtotal,
-        total,
-        c.prazoMinimoDias ?? 0,
-        needsReview,
-        revisaoEstado,
-        c.id,
-        c.documentoConsumidor !== undefined,
-        c.documentoConsumidor ?? null,
-      ],
-    );
-    return {
-      id: c.id,
-      resumo: 'Cesta atualizada',
-      descontoInvalidado,
-      descontoCentavos: desconto,
-      totalCentavos: total,
-      revisaoEstado,
-    };
-  }
-
   let vendedorId = q.uid;
   let vendedorCodigo: string | null = null;
   if (c.vendedorCodigo) {
@@ -348,6 +314,51 @@ async function saveBasket(q: Store, c: PosInstruction<'cesta'>) {
       [q.org, q.uid],
     );
     vendedorCodigo = self[0]?.codigo_vendedor ?? null;
+  }
+
+  if (c.id) {
+    await q.db.query(
+      `update farmacia.vendas
+       set itens=$1,desconto_centavos=$2,subtotal_centavos=$3,total_centavos=$4,
+           prazo_minimo_dias=$5,revisao_necessaria=$6,revisao_estado=$7,
+           revisao_por=case when $7='Aprovada' then revisao_por else null end,
+           revisao_em=case when $7='Aprovada' then revisao_em else null end,
+           revisao_motivo=case when $7='Aprovada' then revisao_motivo else null end,
+           documento_consumidor=case when $9 then $10 else documento_consumidor end,
+           tipo_operacao=coalesce($11,tipo_operacao),
+           convenio_id=$12,
+           repasse_centavos=$13,
+           vendedor_id=case when $14 then $15 else vendedor_id end,
+           vendedor_codigo=case when $14 then $16 else vendedor_codigo end,
+           estado='Rascunho',versao=versao+1,atualizado_em=now()
+       where id=$8`,
+      [
+        JSON.stringify(itens),
+        desconto,
+        subtotal,
+        total,
+        c.prazoMinimoDias ?? 0,
+        needsReview,
+        revisaoEstado,
+        c.id,
+        c.documentoConsumidor !== undefined,
+        c.documentoConsumidor ?? null,
+        c.tipoOperacao ?? null,
+        convenioId,
+        repasseCentavos,
+        Boolean(c.vendedorCodigo),
+        vendedorId,
+        vendedorCodigo,
+      ],
+    );
+    return {
+      id: c.id,
+      resumo: 'Cesta atualizada',
+      descontoInvalidado,
+      descontoCentavos: desconto,
+      totalCentavos: total,
+      revisaoEstado,
+    };
   }
 
   const id = await q.insert(

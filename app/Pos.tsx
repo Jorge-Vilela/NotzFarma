@@ -992,6 +992,21 @@ export default function PosArea({
                             >
                               Abrir no cupom
                             </button>
+                            <button
+                              type="button"
+                              className="btn ghost"
+                              disabled={busy}
+                              title="Cancelar pré-venda"
+                              onClick={() =>
+                                send(
+                                  'cancelarVenda',
+                                  { venda: pv.id, versao: pv.versao, motivo: 'Pré-venda cancelada no PDV' },
+                                  `Pré-venda #${pv.numero} cancelada.`,
+                                )
+                              }
+                            >
+                              Cancelar
+                            </button>
                           </div>
                         </div>
                       ))}
