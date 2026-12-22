@@ -330,4 +330,16 @@ export async function stockScenario({ admin, login, a, b, org, senha, page, user
   await modal.getByLabel('GTIN / EAN').fill('12345670');
   await modal.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByText('Higiene de teste')).toBeVisible();
+  for (const mode of ['gestao', 'admin', 'estoque']) {
+    await page.goto('/?app=' + mode);
+    await page.getByLabel('Empresa e filial').selectOption(b);
+    await page.getByRole('button', { name: 'Notas XML', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Recebimento' })).toBeVisible();
+    await page.getByRole('button', { name: 'Importar XML', exact: true }).click();
+    await modal.locator('input[type=file]').setInputFiles({
+      name: 'nota.xml', mimeType: 'application/xml', buffer: Buffer.from(note.xml),
+    });
+    await modal.getByRole('button', { name: 'Importar XML' }).click();
+    await expect(page.getByText(/Nota já importada. O saldo foi preservado./)).toBeVisible();
+  }
 }

@@ -62,10 +62,30 @@ Pendências para etapas seguintes. Integração real com TEF/Pix e emissão fisc
 - [x] Faltas de estoque (zerados, abaixo do mínimo, em trânsito, demandas perdidas e sugestão de compra)
 - [x] Curvas ABCDEFZ (classificação por faturamento acumulado A–F e sem giro Z)
 - [x] 4 executáveis Windows (`.exe`) via Electron em `executaveis/` (`NotzFarma-PDV.exe`, `NotzFarma-Estoque.exe`, `NotzFarma-Gestao.exe`, `NotzFarma-Admin.exe`), geráveis via `npm.cmd run desktop:build`
-- [x] Pacote Gestao Completo: atalhos de PDV (`F1`–`F12`), busca de produtos e genéricos/similares (`F2`), CPF na nota (`F3`), consulta de preço (`F4`), puxar pré-venda pelo número, troco automático, convênios/PBM/Farmácia Popular com repasse e título automático, impressão térmica 80mm, consulta de estoque na rede, controle de validades (vencidos/30/60/90d) e perdas, SNGPC (livro de controlados + XML ANVISA + BMPO), encomendas, Financeiro (Contas a Pagar/Receber com baixa parcial), **Conciliação de Cartões e PBMs**, **Clube de Fidelidade / Pontos**, **Delivery / Omnichannel (WhatsApp/iFood)**, **Fiscal / Tributação (NCM/CEST/CFOP/CST/ICMS/ST + Exportação SPED TXT)**, **Cotações B2B de compras**, promoções/custo/PMC, comissões por vendedor, DRE/margem, exportação CSV, importação de catálogo CSV/CMED, integrações configuráveis (SEFAZ/Pix BACEN/TEF/PBM/CRF), backup automático (`npm.cmd run db:backup`), suporte a rede local (`serverUrl` + `npm.cmd run start:rede`) e ícone próprio `desktop/notzfarma.ico` nos 4 `.exe`
+- [x] Recursos locais em validação, incluindo atalhos de PDV (`F1`–`F10` e `F12`), busca de produtos e genéricos/similares (`F2`), CPF na nota (`F3`), consulta de preço (`F4`), puxar pré-venda pelo número, troco automático, convênios/PBM/Farmácia Popular com repasse e título automático, impressão térmica 80mm, consulta de estoque na rede, controle de validades (vencidos/30/60/90d) e perdas, SNGPC (livro de controlados + XML ANVISA + BMPO), encomendas, Financeiro (Contas a Pagar/Receber com baixa parcial), **Conciliação de Cartões e PBMs**, **Clube de Fidelidade / Pontos**, **Delivery / Omnichannel (WhatsApp/iFood)**, **Fiscal / Tributação (NCM/CEST/CFOP/CST/ICMS/ST + Exportação SPED TXT)**, **Cotações B2B de compras**, promoções/custo/PMC, comissões por vendedor, DRE/margem, exportação CSV, importação de catálogo CSV/CMED, integrações configuráveis (SEFAZ/Pix BACEN/TEF/PBM/CRF), backup automático (`npm.cmd run db:backup`), suporte a rede local (`serverUrl` + `npm.cmd run start:rede`) e ícone próprio `desktop/notzfarma.ico` nos 4 `.exe`
 - [x] Remoção do primeiro sistema web (`INICIAR-NOTZFARMA.cmd`, `app/Pharmacy.tsx` e menu lateral web), mantendo exclusivamente o shell desktop ERP estilo Gestao
 
 Implementação nas migrações `supabase/migrations/20261221210000_gestao_vendedores_transferencias_curva.sql` e `supabase/migrations/20261221220000_gestao_completo.sql`, backend em `lib/gestao-*.ts` e `lib/gestao-pro-*.ts`, telas em `app/Gestao.tsx`, `app/GestaoPro.tsx`, `app/Pos.tsx` e `app/Panel.tsx`, e empacotador Electron em `desktop/main.cjs` e `scripts/build-desktop.mjs`.
+
+## Referência funcional INOVAFARMA
+
+O INOVAFARMA é a referência principal para os quatro módulos do NOTZFARMA. Consulte as áreas de venda, compra, estoque, financeiro, gestão e fiscal no [site oficial](https://www.inovafarma.com.br/). No PDV, Atendimento 1 e Atendimento 2 permitem alternar entre dois cupons durante a sessão. Salve uma pré-venda antes de sair da tela para conservar o pedido. A tabela registra a cobertura local levantada anteriormente.
+
+| Área | Disponível para demonstrar | Falta implementar ou validar |
+| --- | --- | --- |
+| Vendas | Balcão, pré-venda, reserva por validade, caixa, alerta de sangria, documento por venda, fidelidade e entregas | Sugestão de produtos agregados, recarga digital, operação externa de TEF, convênios e PBM |
+| Compras | Pedidos, falteiro diário por filial, mínimos e máximos, cotações e encomendas | Compra por faceamento, geração automática de pedidos e envio real a fornecedores |
+| Estoque | Lotes, endereços, inventário, validade e transferências | Atualização eletrônica de preços, importação automatizada de cadastros e projeção de reposição na rede |
+| Financeiro | Títulos, baixas, comissão e conciliação local | Integração bancária, projeção de caixa e validação de repasses com operadoras |
+| Fiscal | Entrada por XML e telas de tributação, exportação e controle de movimentações | Emissão autorizada, manifestação de NF-e, apuração, auditoria e validação sanitária externa |
+| Gerencial | Vendas por vendedor, curva de produtos e exportação CSV | Classificações por cliente e fabricante, análise de campanhas e painéis consolidados |
+
+### Testes do caixa e do Falteiro
+
+- A migração `20261221234000_pdv_sangria_documento.sql` acrescenta um limite opcional por turno e documento opcional por venda. Turnos anteriores continuam com o alerta desativado.
+- O cenário de caixa abre com R$ 100, recebe R$ 30 em Pix e R$ 20 em dinheiro, aciona o limite de R$ 20 e retira R$ 10. O alerta desaparece e o fechamento confere R$ 110 em espécie.
+- O teste do navegador troca o terminal, confere os atalhos por tela e verifica o conteúdo do cupom no modo de impressão com um segundo documento no balcão. A impressora física ainda precisa de ensaio.
+- Dois registros de falta para o mesmo produto geram uma linha com cinco unidades no Falteiro. O teste também verifica o download e a consulta de um dia sem registros.
 
 ## Verificações
 

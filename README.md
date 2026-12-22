@@ -1,14 +1,22 @@
 # NOTZFARMA
 
-Aplicação web de gestão para farmácias. A versão local inclui administração por filial, produtos, compras, entradas, estoque por lote e qualidade. O [plano de desenvolvimento](PLANO-NOTZFARMA.md) e o [registro das verificações](PROGRESSO.md) detalham o escopo.
+Sistema local de gestão para farmácias, com aplicativos Windows de PDV, Estoque, Varejo e Administração. Consulte o [plano](PLANO-NOTZFARMA.md) e a [referência funcional INOVAFARMA](PROGRESSO.md#referência-funcional-inovafarma).
 
 ## Começar no Windows
 
-Abra `INICIAR-NOTZFARMA.cmd` na pasta do projeto, mantenha a janela aberta e acesse [o painel local](http://127.0.0.1:3000). Se o serviço já estiver rodando, basta abrir o link. O inicializador usa Node.js e Docker Desktop, prepara o ambiente e usa a última compilação. Depois de mudar o código, gere outra compilação ou use o servidor de desenvolvimento.
+Inicie o Docker Desktop. Na pasta do projeto, execute `npm.cmd run db:start`, `npm.cmd run build` e `npm.cmd start`. Mantenha a janela do servidor aberta. Se for a primeira instalação, consulte **Ambiente reproduzível** para instalar as dependências. Repita a compilação após alterações no código.
+
+Abra o atalho **NOTZFARMA - PDV** ou **NOTZFARMA - VAREJO** em `executaveis`. Para testar a mesma interface no navegador local, acesse o [PDV](http://127.0.0.1:3000/?app=pdv) ou a [gestão da loja](http://127.0.0.1:3000/).
 
 O administrador local usa `jorge@notzfarma.test`. O instalador gera uma senha aleatória e mostra o valor na primeira preparação. Para trocar a senha dessa conta local, execute `npm.cmd run db:start -- --nova-senha` no PowerShell. A nova senha aparece somente no terminal.
 
 **Use dados fictícios em uma rede confiável.** A página web escuta em 127.0.0.1. Nesta instalação, o Docker Desktop publicou o Supabase nas portas 54321 e 54322 em todas as interfaces, mesmo com a preferência por loopback na rede do projeto. O alcance externo depende da configuração da máquina e da rede. Não exponha essas portas à internet. Encerre os serviços quando terminar.
+
+## Da venda às compras
+
+- Em **Caixa e turnos → Abrir turno**, informe o fundo e, se desejar, o limite de alerta de sangria. O limite vale para aquele turno. Sem valor, o alerta fica desativado. O cálculo soma vendas em dinheiro após troco e desconta sangrias e estornos em dinheiro. O fundo, os suprimentos, os cartões e o Pix ficam fora do cálculo. A retirada exige confirmação.
+- Em **Balcão e PDV**, F2 busca produtos e F3 informa o CPF ou CNPJ numérico da venda. F6 altera a quantidade e F12 lista os atalhos. Em **Caixa e turnos**, F6 abre o movimento de caixa e F10 abre o fechamento. O histórico e o cupom mostram o documento mascarado. A validação verifica o comprimento.
+- Em **Balcão e PDV → Registrar falta (balcão)**, confirme produto, quantidade e motivo. Em **Varejo → Compras → Falteiro do balcão**, escolha a data da filial e consulte ou exporte o total solicitado por produto. Registrar uma falta não cria um pedido de compra.
 
 ## Roteiro de demonstração
 
@@ -82,4 +90,4 @@ O importador local aceita XML UTF-8 de NF-e com até 1 MB e até 100 linhas. Com
 
 Para preparar a amostra em uma instalação local nova, com o servidor iniciado e a filial Centro intacta, forneça a senha local do administrador na variável temporária `NOTZ_DEMO_PASSWORD` e execute `node scripts/demo.mjs`. A primeira execução cria um operador de conferência com senha aleatória exibida no terminal. Após a preparação, executar de novo testa a reimportação da nota. Remova a variável da sessão após o uso.
 
-O envio ao fornecedor é apenas um estado interno. Balcão, vendas, pagamentos, emissão fiscal e rastreio de vendas de lotes bloqueados ainda não estão implementados. Mantenha apenas dados fictícios.
+O envio ao fornecedor é um estado interno. Balcão, vendas, caixa e devoluções funcionam em demonstração. Os pagamentos e a autorização fiscal no fluxo local são simulados. A impressão térmica gera um cupom de demonstração. Use somente dados fictícios.

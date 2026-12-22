@@ -356,10 +356,15 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
   // 3. Prova de caixa do plano: Abrir R$ 100, vender R$ 50 (R$ 30 Pix + R$ 20 Dinheiro), repetir confirmação, sangrar R$ 10 -> R$ 110 espécie, R$ 30 Pix, R$ 50 vendas!
   await test.step('Prova de caixa (R$ 100 abertura + R$ 30 Pix + R$ 20 Dinheiro - R$ 10 sangria = R$ 110 espécie)', async () => {
     const turnoCaixa = (
-      await sendPos({ acao: 'abrirTurno', terminal: 'CX-PROVA', aberturaCentavos: 10000 }, op)
+      await sendPos({
+        acao: 'abrirTurno', terminal: 'CX-PROVA', aberturaCentavos: 10000, limiteSangriaCentavos: 2000,
+      }, op)
     ).id as string;
+    const alertForShift = async () => (await getPos(op)).turnos.find((t) => t.id === turnoCaixa)?.alerta_sangria;
+    expect(await alertForShift()).toBe(false);
+    await sendPos({ acao: 'cesta', turno: turnoCaixa, documentoConsumidor: '123', itens: [{ ean, quantidade: 5 }] }, op, 400);
     const v50 = (
-      await sendPos({ acao: 'cesta', turno: turnoCaixa, itens: [{ ean, quantidade: 5 }] }, op)
+      await sendPos({ acao: 'cesta', turno: turnoCaixa, documentoConsumidor: '12345678901', itens: [{ ean, quantidade: 5 }] }, op)
     ).id as string;
     await sendPos({ acao: 'reservar', venda: v50, versao: 1 }, op);
     const key50 = randomUUID();
@@ -392,10 +397,61 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
       200,
       key50,
     );
-    await sendPos(
-      { acao: 'movimentoCaixa', turno: turnoCaixa, tipo: 'Sangria', valorCentavos: 1000, motivo: 'Sangria prova' },
-      op,
-    );
+    const panel = await getPos(op);
+    expect(await alertForShift()).toBe(true);
+    expect(panel.turnos.find((t) => t.id === turno1)?.alerta_sangria).toBe(false);
+    const sale = panel.vendas.find((v) => v.id === v50)!;
+    expect(sale.documento_mascarado).toBe('***.***.***-01');
+    expect(JSON.stringify(sale)).not.toContain('12345678901');
+
+    await page.goto('/?app=pdv');
+    await page.locator('#email').fill(opEmail);
+    await page.locator('#senha').fill(senha);
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    const terminal = page.getByLabel('Terminal do turno');
+    await terminal.selectOption(turno1);
+    const alert = page.getByRole('button', { name: 'Registrar sangria' });
+    await expect(alert).toHaveCount(0);
+    await terminal.selectOption(turnoCaixa);
+    await alert.click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Valor (R$)').fill('10,00');
+    await dialog.getByRole('button', { name: 'Confirmar' }).click();
+    await expect(alert).toHaveCount(0);
+    expect(await alertForShift()).toBe(false);
+
+    await page.keyboard.press('F2');
+    await expect(dialog.getByText(/Pesquisa de Produtos/)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('F3');
+    await dialog.getByLabel('CPF ou CNPJ').fill('33333333000191');
+    await dialog.getByRole('button', { name: 'Confirmar' }).click();
+    await expect(page.locator('.inf-pdv-banner')).toContainText('33333333000191');
+    await page.getByRole('button', { name: 'Atendimento 2', exact: true }).click();
+    await expect(page.locator('.inf-pdv-banner')).not.toContainText('33333333000191');
+    await page.getByRole('button', { name: 'Atendimento 1', exact: true }).click();
+    await expect(page.locator('.inf-pdv-banner')).toContainText('33333333000191');
+    await page.evaluate(() => { window.print = () => {}; });
+    await page.getByRole('row').filter({ hasText: '#' + sale.numero + ' ' }).getByTitle('Imprimir cupom 80mm').click();
+    await expect(page.locator('.thermal-receipt')).toContainText('***.***.***-01');
+    await expect(page.locator('.thermal-receipt')).not.toContainText('33333333000191');
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.thermal-receipt')).toBeVisible();
+    await expect(page.locator('.inf-pdv-banner')).toBeHidden();
+    await expect(terminal).toBeHidden();
+    await page.emulateMedia({ media: 'screen' });
+    await page.keyboard.press('F10');
+    await expect(page.locator('.inf-pdv-banner')).not.toContainText('33333333000191');
+    await page.getByRole('button', { name: 'Caixa e turnos', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Caixa e turnos' })).toBeVisible();
+    await expect(terminal).toHaveValue(turnoCaixa);
+    await page.keyboard.press('F6');
+    await expect(dialog.getByText('Sangria ou suprimento')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('F10');
+    await expect(dialog.getByText('Fechar turno de caixa')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.context().clearCookies();
     const closeRes = await sendPos(
       { acao: 'fecharTurno', turno: turnoCaixa, contadoEspecieCentavos: 11000 },
       op,
@@ -534,6 +590,10 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
       { acao: 'demandaPerdida', turno: turno1, produto: prodHig, quantidade: 3, motivo: 'Sem estoque na loja' },
       op,
     );
+    await sendPos(
+      { acao: 'demandaPerdida', turno: turno1, produto: prodHig, quantidade: 2, motivo: 'Novo pedido no balcão' },
+      op,
+    );
     const ticket = await sendPos({ acao: 'atendimento', turno: turno1, etapa: 'Emitir', senha: 'A001' }, op);
     await sendPos({ acao: 'atendimento', id: ticket.id, etapa: 'IniciarCaixa' }, op);
     await sendPos({ acao: 'atendimento', id: ticket.id, etapa: 'Concluir' }, op);
@@ -588,6 +648,9 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
     const repRes = await admin.get('/api/v1/' + reportsPath + '?lojaId=' + a);
     expect(repRes.status()).toBe(200);
     const rep: ReportsView = await repRes.json();
+    expect(rep.falteiro).toMatchObject([{ sku: 'E2HIG1', quantidade: 5, registros: 2 }]);
+    const invalidDay = await admin.get('/api/v1/' + reportsPath + '?lojaId=' + a + '&diaFalteiro=2026-02-31');
+    expect(invalidDay.status()).toBe(400);
     expect(rep.resumoVendas.cupons).toBeGreaterThanOrEqual(3);
     expect(rep.vendasPorVendedor.length).toBeGreaterThanOrEqual(1);
     expect(rep.curvaABCDEFZ.some((c) => c.curva === 'A')).toBe(true);
@@ -781,4 +844,13 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
   await expect(page.getByText('CX-PROVA')).toBeVisible();
   await page.getByRole('button', { name: 'Inventário e devoluções', exact: true }).click();
   await expect(page.getByText('LOTE-M').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Compras', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Falteiro do balcão' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'E2HIG1' })).toContainText('5 un');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^falteiro-\d{4}-\d{2}-\d{2}\.csv$/);
+  await page.getByLabel('Dia das faltas').fill('2000-01-01');
+  await expect(page.getByText(/Nenhuma falta registrada no balcão/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Exportar CSV' })).toBeDisabled();
 }
