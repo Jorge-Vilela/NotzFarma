@@ -102,8 +102,8 @@ export async function count(q: Store, c: Instruction<'contar'>) {
     'select criado_por from farmacia.contagens where entrada_id=$1',
     [c.entrada],
   );
-  const managerForce = Boolean(c.forcar) && isManager(q.s.current.perfil);
-  if (!managerForce) {
+  const isAdmin = q.s.current.perfil === 'Administrador';
+  if (!isAdmin) {
     ensure(doc.criado_por !== q.uid, 403, 'O importador não pode conferir a nota.');
     ensure(!prior.some((r) => r.criado_por === q.uid), 403, 'A recontagem exige outro operador.');
   }
@@ -188,7 +188,9 @@ export async function accept(q: Store, c: Instruction<'aceitar'>) {
     409,
     'Atualize a rodada de conferência.',
   );
-  ensure(!rounds.some((r) => r.criado_por === q.uid), 403, 'A decisão deve ser independente da contagem.');
+  if (q.s.current.perfil !== 'Administrador') {
+    ensure(!rounds.some((r) => r.criado_por === q.uid), 403, 'A decisão deve ser independente da contagem.');
+  }
   const place = (await q.locations()).find((e) => e.id === last.endereco_id && e.tipo === 'Recebimento');
   ensure(place, 422, 'Endereço de recebimento indisponível.');
   const order = await q.purchase(doc.compra_id);

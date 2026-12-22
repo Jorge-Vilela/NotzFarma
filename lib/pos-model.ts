@@ -27,6 +27,7 @@ export const posViewPath = 'pdv/painel';
 export type PosAction = keyof typeof posPaths;
 
 export function mayPos(r: Role, action: PosAction) {
+  if (r === 'Administrador') return true;
   if (action === 'revisarVenda') return r === 'Farmacêutico';
   if (action === 'preco' || action === 'aprovarInventario') return isManager(r);
   if (r === 'Consulta' || r === 'Farmacêutico') return false;

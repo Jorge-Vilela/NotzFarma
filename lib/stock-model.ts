@@ -32,11 +32,12 @@ export type InvoiceTarget = {
 export const ledgerPath = 'gestao/extrato-de-estoque';
 export const isManager = (r: Role) => r === 'Administrador' || r === 'Gestor';
 export function may(r: Role, action: keyof typeof paths) {
+  if (r === 'Administrador') return true;
   if (action === 'contar') return r === 'Operador';
   if (action === 'medir' || action === 'liberar' || action === 'ficha') return r === 'Farmacêutico';
   if ((action === 'guardar' && r === 'Operador') || (action === 'bloquear' && r === 'Farmacêutico'))
     return true;
-  if (action === 'destinatario') return r === 'Administrador';
+  if (action === 'destinatario') return false;
   return isManager(r);
 }
 export function validGTIN(s: string) {
