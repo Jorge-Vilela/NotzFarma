@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import fs from 'node:fs';
+import pathModule from 'node:path';
 import { z } from 'zod';
 import { category, commandSchema, structurePath, usersPath } from '@/lib/model';
 import { dashboard, ensure, identity, Problem, supa } from '@/lib/server';
@@ -33,6 +35,68 @@ function secondsUntilEndOfDay() {
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
   return Math.max(3600, Math.floor((end.getTime() - now.getTime()) / 1000));
 }
+const daySessionFile = pathModule.join(process.cwd(), '.local', 'day-session.json');
+type DaySession = { access_token: string; refresh_token: string; expires_in: number; date: string };
+let refreshLock: Promise<DaySession | null> | null = null;
+
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function isLocalDesktopHost(req: NextRequest) {
+  const host = req.headers.get('host') || '';
+  return host.startsWith('127.0.0.1') || host.startsWith('localhost');
+}
+function readDaySession(): DaySession | null {
+  try {
+    if (!fs.existsSync(daySessionFile)) return null;
+    const raw = JSON.parse(fs.readFileSync(daySessionFile, 'utf8')) as DaySession;
+    if (raw.date !== todayIso() || !raw.access_token || !raw.refresh_token) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+function writeDaySession(s: { access_token: string; refresh_token: string; expires_in: number }) {
+  try {
+    fs.mkdirSync(pathModule.dirname(daySessionFile), { recursive: true });
+    fs.writeFileSync(
+      daySessionFile,
+      JSON.stringify({ ...s, date: todayIso() }),
+      'utf8',
+    );
+  } catch {
+    // ignore filesystem errors in read-only environments
+  }
+}
+function clearDaySession() {
+  try {
+    if (fs.existsSync(daySessionFile)) fs.unlinkSync(daySessionFile);
+  } catch {
+    // ignore
+  }
+}
+async function refreshWithLock(rt: string, persistLocal: boolean): Promise<DaySession | null> {
+  if (!refreshLock) {
+    refreshLock = (async () => {
+      try {
+        const { data, error } = await supa().auth.refreshSession({ refresh_token: rt });
+        if (error || !data.session) return null;
+        const next: DaySession = {
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+          expires_in: data.session.expires_in,
+          date: todayIso(),
+        };
+        if (persistLocal) writeDaySession(next);
+        return next;
+      } finally {
+        refreshLock = null;
+      }
+    })();
+  }
+  return refreshLock;
+}
 async function route(req: NextRequest) {
   const requestId = crypto.randomUUID();
   let refreshedSession: { access_token: string; refresh_token: string; expires_in: number } | null = null;
@@ -58,19 +122,31 @@ async function route(req: NextRequest) {
   const path = url.slice('/api/v1/'.length);
   const token = req.cookies.get(session)?.value;
   const refresh = req.cookies.get(refreshCookie)?.value;
+  const localDesktop = isLocalDesktopHost(req);
+  const sharedDay = localDesktop ? readDaySession() : null;
   const resolveActor = async () => {
     if (token) {
       try {
         return await identity(token);
       } catch (err) {
-        if (!refresh) throw err;
+        if (!refresh && !sharedDay) throw err;
       }
     }
-    if (refresh) {
-      const { data, error } = await supa().auth.refreshSession({ refresh_token: refresh });
-      if (!error && data.session) {
-        refreshedSession = data.session;
-        return identity(data.session.access_token);
+    if (sharedDay?.access_token) {
+      try {
+        const id = await identity(sharedDay.access_token);
+        refreshedSession = sharedDay;
+        return id;
+      } catch {
+        // access token expired; refresh below
+      }
+    }
+    const rt = sharedDay?.refresh_token || refresh;
+    if (rt) {
+      const next = await refreshWithLock(rt, localDesktop && Boolean(sharedDay));
+      if (next) {
+        refreshedSession = next;
+        return identity(next.access_token);
       }
     }
     return identity(undefined);
@@ -89,6 +165,7 @@ async function route(req: NextRequest) {
       ensure(Number(req.headers.get('content-length') || 0) <= max, 400, 'Requisição grande demais.');
       if (url === '/api/v1/sair') {
         if (token) await supa(true).auth.admin.signOut(token, 'local');
+        if (localDesktop) clearDaySession();
         const out = json({ ok: true });
         out.cookies.set(session, '', { ...cookie, maxAge: 0 });
         out.cookies.set(refreshCookie, '', { ...cookie, maxAge: 0 });
@@ -129,6 +206,13 @@ async function route(req: NextRequest) {
             ...cookie,
             maxAge: secondsUntilEndOfDay(),
           });
+          if (localDesktop) {
+            writeDaySession({
+              access_token: data.session.access_token,
+              refresh_token: data.session.refresh_token,
+              expires_in: data.session.expires_in,
+            });
+          }
         }
         return out;
       }
@@ -187,7 +271,7 @@ async function route(req: NextRequest) {
                   : await ledger(actor, loja, req.nextUrl.searchParams),
       );
     }
-    if (url === '/api/v1/sessao' && !token && !refresh) return json(null);
+    if (url === '/api/v1/sessao' && !token && !refresh && !sharedDay) return json(null);
     ensure(
       [usersPath, structurePath, '/api/v1/painel', '/api/v1/sessao'].includes(url),
       404,

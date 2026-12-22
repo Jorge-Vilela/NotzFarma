@@ -238,6 +238,41 @@ export async function accept(q: Store, c: Instruction<'aceitar'>) {
       'insert into farmacia.tarefas(org_id,deposito_id,entrada_id,lote_id,origem_id,pendente) values($1,$2,$3,$4,$5,$6)',
       [q.org, place.deposito_id, doc.id, lot.id, place.id, qty],
     );
+    // Garante preço inicial ativo no PDV para que itens recém-recebidos já fiquem disponíveis para venda.
+    const emb = (
+      await q.rows<{ id: string; pmc_centavos: number | null; custo_medio_centavos: number | null }>(
+        `select e.id, p.pmc_centavos, p.custo_medio_centavos
+         from farmacia.embalagens e join farmacia.produtos p on p.id=e.produto_id
+         where e.org_id=$1 and e.ean=$2 limit 1`,
+        [q.org, item.ean],
+      )
+    )[0];
+    if (emb) {
+      const hasPrice = (
+        await q.rows<{ id: string }>(
+          'select id from farmacia.precos where org_id=$1 and loja_id=$2 and embalagem_id=$3 and ativo limit 1',
+          [...q.args, emb.id],
+        )
+      )[0];
+      if (!hasPrice) {
+        const notaCents = Math.round(Number(item.preco || 0) * 100);
+        const autoPrice =
+          emb.pmc_centavos && emb.pmc_centavos > 0
+            ? emb.pmc_centavos
+            : Math.max(100, Math.round((notaCents || emb.custo_medio_centavos || 1000) * 1.4));
+        await q.db.query(
+          `insert into farmacia.precos(org_id,loja_id,embalagem_id,valor_centavos,ativo,criado_por,historico)
+           values($1,$2,$3,$4,true,$5,$6::jsonb)`,
+          [
+            ...q.args,
+            emb.id,
+            autoPrice,
+            q.uid,
+            JSON.stringify([{ valorCentavos: autoPrice, motivo: 'Preço inicial automático na entrada de NF-e', quando: new Date().toISOString() }]),
+          ],
+        );
+      }
+    }
     item.recebido += accepted;
   }
   await q.db.query('update farmacia.entradas set estado=$1,aceite=$2 where id=$3', [
