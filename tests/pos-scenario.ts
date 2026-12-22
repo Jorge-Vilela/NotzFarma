@@ -432,6 +432,7 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
     await page.getByRole('button', { name: 'Atendimento 1', exact: true }).click();
     await expect(page.locator('.inf-pdv-banner')).toContainText('33333333000191');
     await page.evaluate(() => { window.print = () => {}; });
+    await page.getByRole('button', { name: 'Histórico / Pré-vendas', exact: true }).click();
     await page.getByRole('row').filter({ hasText: '#' + sale.numero + ' ' }).getByTitle('Imprimir cupom 80mm').click();
     await expect(page.locator('.thermal-receipt')).toContainText('***.***.***-01');
     await expect(page.locator('.thermal-receipt')).not.toContainText('33333333000191');
@@ -839,6 +840,7 @@ export async function posScenario({ admin, login, a, org, senha, page, userEmail
   await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
   await page.getByRole('button', { name: 'Balcão e PDV', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Balcão e PDV' })).toBeVisible();
+  await page.getByRole('button', { name: 'Histórico / Pré-vendas', exact: true }).click();
   await expect(page.locator('td', { hasText: 'Vitamina E2' }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Caixa e turnos', exact: true }).click();
   await expect(page.getByText('CX-PROVA')).toBeVisible();

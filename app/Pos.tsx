@@ -50,6 +50,17 @@ type CartLine = {
   embalagem: string;
   precoCentavos: number;
   quantidade: number;
+  descontoPct: number;
+  descontoCentavos: number;
+};
+
+type PendingItem = {
+  ean: string;
+  sku: string;
+  descricao: string;
+  embalagem: string;
+  precoCentavos: number;
+  descontoAtualPct: number;
 };
 
 function money(cents: number) {
@@ -98,6 +109,10 @@ export default function PosArea({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [modal, setModal] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [pendingItem, setPendingItem] = useState<PendingItem | null>(null);
+  const [itemQtyModal, setItemQtyModal] = useState('1');
+  const [itemExtraDescPct, setItemExtraDescPct] = useState('0');
   const [activeSale, setActiveSale] = useState<Sale | null>(null);
 
   // Frente de Caixa inline (multi-item + código de barras + troco ao vivo)
@@ -268,14 +283,18 @@ export default function PosArea({
 
   // Cálculos ao vivo do cupom inline
   const subtotalCart = cart.reduce((acc, i) => acc + i.precoCentavos * i.quantidade, 0);
+  const itemDiscountSum = cart.reduce((acc, i) => acc + i.descontoCentavos, 0);
   const activeConv = convenios.find((c) => c.id === convenioId) || null;
   const manualDesc = Math.max(0, toCents(desconto || '0'));
-  const descCalc =
-    manualDesc > 0
-      ? manualDesc
-      : activeConv
-        ? Math.round((subtotalCart * activeConv.desconto_pct) / 100)
-        : 0;
+  const descCalc = Math.min(
+    subtotalCart,
+    itemDiscountSum +
+      (manualDesc > 0
+        ? manualDesc
+        : activeConv && itemDiscountSum === 0
+          ? Math.round((subtotalCart * activeConv.desconto_pct) / 100)
+          : 0),
+  );
   const repasseCalc = activeConv
     ? Math.round(((subtotalCart - descCalc) * activeConv.repasse_pct) / 100)
     : 0;
@@ -283,6 +302,67 @@ export default function PosArea({
   const v1Cents = valor1.trim() ? Math.max(0, toCents(valor1)) : totalCliente;
   const v2Cents = valor2.trim() ? Math.max(0, toCents(valor2)) : 0;
   const trocoLive = meio1 === 'Dinheiro' && v1Cents + v2Cents > totalCliente ? v1Cents + v2Cents - totalCliente : 0;
+
+  const openAddItemModal = useCallback(
+    (found: PosView['precos'][number], qty: number) => {
+      const baseDescPct = activeConv ? activeConv.desconto_pct : 0;
+      setPendingItem({
+        ean: found.ean,
+        sku: found.sku,
+        descricao: found.descricao,
+        embalagem: found.embalagem,
+        precoCentavos: found.valor_centavos,
+        descontoAtualPct: baseDescPct,
+      });
+      setItemQtyModal(String(Math.max(1, qty)));
+      setItemExtraDescPct('0');
+      setError('');
+      setModal('addItem');
+    },
+    [activeConv],
+  );
+
+  const confirmAddItem = useCallback(() => {
+    if (!pendingItem) return;
+    const q = Math.max(1, Number(itemQtyModal) || 1);
+    const extraPct = Math.max(0, Math.min(100, Number(itemExtraDescPct.replace(',', '.')) || 0));
+    const totalPct = Math.min(100, pendingItem.descontoAtualPct + extraPct);
+    const gross = pendingItem.precoCentavos * q;
+    const descCents = Math.round((gross * totalPct) / 100);
+    setCart((prev) => {
+      const idx = prev.findIndex((x) => x.ean === pendingItem.ean);
+      if (idx >= 0) {
+        const copy = [...prev];
+        const newQty = copy[idx].quantidade + q;
+        const newGross = pendingItem.precoCentavos * newQty;
+        const newDesc = Math.round((newGross * totalPct) / 100);
+        copy[idx] = {
+          ...copy[idx],
+          quantidade: newQty,
+          descontoPct: totalPct,
+          descontoCentavos: newDesc,
+        };
+        return copy;
+      }
+      return [
+        ...prev,
+        {
+          ean: pendingItem.ean,
+          descricao: pendingItem.descricao,
+          embalagem: pendingItem.embalagem,
+          precoCentavos: pendingItem.precoCentavos,
+          quantidade: q,
+          descontoPct: totalPct,
+          descontoCentavos: descCents,
+        },
+      ];
+    });
+    setPendingItem(null);
+    setModal(null);
+    setScanInput('');
+    setScanQty('1');
+    setTimeout(() => scanRef.current?.focus(), 30);
+  }, [pendingItem, itemQtyModal, itemExtraDescPct]);
 
   const addToCart = useCallback(
     (e?: FormEvent) => {
@@ -297,31 +377,9 @@ export default function PosArea({
         setError('Produto sem preço vigente ou não encontrado: ' + scanInput);
         return;
       }
-      const q = Math.max(1, Number(scanQty) || 1);
-      setError('');
-      setCart((prev) => {
-        const idx = prev.findIndex((x) => x.ean === found.ean);
-        if (idx >= 0) {
-          const copy = [...prev];
-          copy[idx] = { ...copy[idx], quantidade: copy[idx].quantidade + q };
-          return copy;
-        }
-        return [
-          ...prev,
-          {
-            ean: found.ean,
-            descricao: found.descricao,
-            embalagem: found.embalagem,
-            precoCentavos: found.valor_centavos,
-            quantidade: q,
-          },
-        ];
-      });
-      setScanInput('');
-      setScanQty('1');
-      scanRef.current?.focus();
+      openAddItemModal(found, Math.max(1, Number(scanQty) || 1));
     },
-    [pos, scanInput, scanQty],
+    [pos, scanInput, scanQty, openAddItemModal],
   );
 
   const clearBasket = useCallback(() => {
@@ -476,7 +534,9 @@ export default function PosArea({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (modal === 'finalizar') {
+    if (modal === 'addItem') {
+      confirmAddItem();
+    } else if (modal === 'finalizar') {
       await finalizeDirect('Venda');
       setModal(null);
     } else if (modal === 'cpf') {
@@ -606,6 +666,12 @@ export default function PosArea({
                 onClick={() => runShortcut('F2')}
               >
                 Buscar Produto [F2]
+              </button>
+              <button
+                className={showHistory ? 'btn primary' : 'btn ghost'}
+                onClick={() => setShowHistory((v) => !v)}
+              >
+                {showHistory ? 'Ocultar Histórico / Pré-vendas' : 'Histórico / Pré-vendas'}
               </button>
               <form
                 className="flex gap-1 items-center"
@@ -814,6 +880,7 @@ export default function PosArea({
                     <th>Emb.</th>
                     <th>Qtd</th>
                     <th>Unit.</th>
+                    <th>Desc.</th>
                     <th>Subtotal</th>
                     <th></th>
                   </tr>
@@ -832,7 +899,10 @@ export default function PosArea({
                       <td>{item.quantidade}</td>
                       <td>{money(item.precoCentavos)}</td>
                       <td>
-                        <strong>{money(item.precoCentavos * item.quantidade)}</strong>
+                        {item.descontoPct > 0 ? `${item.descontoPct}% (-${money(item.descontoCentavos)})` : '0%'}
+                      </td>
+                      <td>
+                        <strong>{money(item.precoCentavos * item.quantidade - item.descontoCentavos)}</strong>
                       </td>
                       <td>
                         <button
@@ -898,7 +968,7 @@ export default function PosArea({
         </>
       )}
 
-      {section === 'pdv' && (
+      {section === 'pdv' && showHistory && (
         <section className="card directory">
           <div className="tabs">
             {['Histórico / Pré-vendas', 'Preços vigentes', 'Faltas no balcão e senhas'].map((label, idx) => (
@@ -1386,6 +1456,7 @@ export default function PosArea({
                 {modal === 'demanda' && 'Registrar falta no balcão e enviar para Compras'}
                 {modal === 'inventario' && 'Contagem de inventário'}
                 {modal === 'devolver' && 'Registrar devolução segregada'}
+                {modal === 'addItem' && 'Adicionar Item · Desconto e Valor'}
                 {modal === 'finalizar' && 'Finalizar Venda · Vendedor, Desconto e Pagamento'}
                 {modal === 'buscarProduto' && 'Pesquisa de Produtos e Genéricos / Similares [F2]'}
                 {modal === 'cpf' && 'CPF / CNPJ na Nota [F3]'}
@@ -1397,6 +1468,62 @@ export default function PosArea({
               </button>
             </div>
             <div className="dialog-body">
+              {modal === 'addItem' && pendingItem && (() => {
+                const q = Math.max(1, Number(itemQtyModal) || 1);
+                const extra = Math.max(0, Math.min(100, Number(itemExtraDescPct.replace(',', '.')) || 0));
+                const totalPct = Math.min(100, pendingItem.descontoAtualPct + extra);
+                const gross = pendingItem.precoCentavos * q;
+                const descCents = Math.round((gross * totalPct) / 100);
+                const net = Math.max(0, gross - descCents);
+                return (
+                  <>
+                    <div style={{ marginBottom: 8 }}>
+                      <strong style={{ fontSize: 15 }}>{pendingItem.descricao}</strong>
+                      <div style={{ fontSize: 12, color: '#4b656c' }}>
+                        SKU {pendingItem.sku} · EAN {pendingItem.ean} · {pendingItem.embalagem} · Unitário:{' '}
+                        <strong>{money(pendingItem.precoCentavos)}</strong>
+                      </div>
+                    </div>
+                    <div className="pdv-row">
+                      <label className="field">
+                        <span>Quantidade</span>
+                        <input
+                          type="number"
+                          min={1}
+                          value={itemQtyModal}
+                          onChange={(e) => setItemQtyModal(e.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="field">
+                        <span>Desconto atual (%)</span>
+                        <input value={`${pendingItem.descontoAtualPct}%`} readOnly />
+                      </label>
+                    </div>
+                    <label className="field">
+                      <span>Adicionar desconto extra (%)</span>
+                      <input
+                        autoFocus
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        max={100}
+                        value={itemExtraDescPct}
+                        onChange={(e) => setItemExtraDescPct(e.target.value)}
+                      />
+                    </label>
+                    <div className="pdv-total-box" style={{ marginTop: 8 }}>
+                      <div>
+                        <small>Valor final do item</small>
+                        <div style={{ fontSize: 11, color: '#9dc3e6' }}>
+                          Bruto {money(gross)} · Desc. {totalPct}% (-{money(descCents)})
+                        </div>
+                      </div>
+                      <strong>{money(net)}</strong>
+                    </div>
+                  </>
+                );
+              })()}
               {modal === 'finalizar' && (
                 <>
                   <div className="pdv-total-box" style={{ marginBottom: 8 }}>
@@ -1565,28 +1692,7 @@ export default function PosArea({
                                     <button
                                       type="button"
                                       className="btn primary"
-                                      onClick={() => {
-                                        setCart((prev) => {
-                                          const idx = prev.findIndex((x) => x.ean === p.ean);
-                                          if (idx >= 0) {
-                                            const c = [...prev];
-                                            c[idx] = { ...c[idx], quantidade: c[idx].quantidade + 1 };
-                                            return c;
-                                          }
-                                          return [
-                                            ...prev,
-                                            {
-                                              ean: p.ean,
-                                              descricao: p.descricao,
-                                              embalagem: p.embalagem,
-                                              precoCentavos: p.valor_centavos,
-                                              quantidade: 1,
-                                            },
-                                          ];
-                                        });
-                                        setModal(null);
-                                        scanRef.current?.focus();
-                                      }}
+                                      onClick={() => openAddItemModal(p, 1)}
                                     >
                                       Incluir
                                     </button>
